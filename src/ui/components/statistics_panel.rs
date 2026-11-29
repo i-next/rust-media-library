@@ -44,39 +44,83 @@ pub fn StatisticsPanel(
 
         div {
 
-            style: "
-                margin-bottom:20px;
-                padding:10px;
-                border:1px solid #ccc;
-                border-radius:8px;
-            ",
+            class: "panel-card",
 
             h3 {
-                "📊 Bibliothèque"
+                class: "panel-title",
+                "📊 Statistiques"
             }
+            div {
 
-            p {
-                "Médias : {props.total_media}"
-            }
+                class: "stats-grid",
+                div {
 
-            p {
-                "Images : {props.total_images}"
-            }
+                    class: "stats-item",
 
-            p {
-                "Vidéos : {props.total_videos}"
-            }
+                    div {
+                        class: "stats-value",
 
-            p {
-                "Favoris : {props.total_favorites}"
-            }
+                        "{props.total_media}"
+                    }
 
-            p {
-                "Tags : {props.total_tags}"
-            }
+                    div {
+                        class: "stats-label",
 
-            p {
-                "Taille totale : {format_file_size(props.total_size as u64)}"
+                        "Médias"
+                    }
+                }
+
+                div {
+
+                    class: "stats-item",
+
+                    div {
+                        class: "stats-value",
+
+                        "{props.total_images}"
+                    }
+
+                    div {
+                        class: "stats-label",
+
+                        "Images"
+                    }
+                }
+
+                div {
+
+                    class: "stats-item",
+
+                    div {
+                        class: "stats-value",
+
+                        "{props.total_videos}"
+                    }
+
+                    div {
+                        class: "stats-label",
+
+                        "Vidéos"
+                    }
+                }
+
+                div {
+
+                    class: "stats-item",
+
+                    div {
+                        class: "stats-value",
+
+                        "{props.total_favorites}"
+                    }
+
+                    div {
+                        class: "stats-label",
+
+                        "Favoris"
+                    }
+                
+                }
             }
         }
     }

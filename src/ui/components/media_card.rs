@@ -6,6 +6,8 @@ pub struct MediaCardProps {
 
     pub media: MediaFile,
 
+    pub selected: bool,
+
     pub on_select: Callback<MediaFile>,
 }
 
@@ -23,15 +25,11 @@ pub fn MediaCard(
 
             key: "{media.path}",
 
-            style: "
-                position:relative;
-                width:220px;
-                border:1px solid #444;
-                border-radius:8px;
-                overflow:hidden;
-                cursor:pointer;
-                background:#f5f5f5;
-            ",
+            class: if props.selected {
+                "media-card media-card-selected"
+            } else {
+                "media-card"
+            },
 
             onclick: {
 
@@ -67,14 +65,7 @@ pub fn MediaCard(
 
                 div {
 
-                    style: "
-                        position:absolute;
-                        top:8px;
-                        right:8px;
-                        z-index:10;
-                        font-size:24px;
-                        text-shadow:0 0 3px black;
-                    ",
+                    class: "media-card-favorite",
 
                     "⭐"
                 }
@@ -88,24 +79,14 @@ pub fn MediaCard(
 
                     src: "{data_uri}",
 
-                    style: "
-                        width:100%;
-                        height:180px;
-                        object-fit:cover;
-                    ",
+                    class: "media-card-image",
                 }
+
             } else {
 
                 div {
 
-                    style: "
-                        height:180px;
-                        display:flex;
-                        align-items:center;
-                        justify-content:center;
-                        background:#ddd;
-                        font-size:48px;
-                    ",
+                    class: "media-card-image-placeholder",
 
                     if media.media_type
                         == "image"
@@ -119,17 +100,20 @@ pub fn MediaCard(
 
             div {
 
-                style: "padding:8px;",
+                class: "media-card-body",
 
-                p {
+                div {
 
-                    style: "
-                        margin:0;
-                        font-size:12px;
-                        word-break:break-word;
-                    ",
+                    class: "media-card-title",
 
                     "{media.filename}"
+                }
+
+                div {
+
+                    class: "media-card-extension",
+
+                    "{media.extension}"
                 }
             }
         }

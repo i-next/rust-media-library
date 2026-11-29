@@ -25,79 +25,127 @@ pub fn TagsPanel(
     props: TagsPanelProps,
 ) -> Element {
 
+    let mut tag_filter =
+        use_signal(|| String::new());
+
+    let mut sorted_tags =
+        props.tags.clone();
+
+    sorted_tags.sort_by_key(
+        |tag| std::cmp::Reverse(tag.count)
+    );
+
+    let filter =
+        tag_filter()
+            .trim()
+            .to_lowercase();
+
     rsx! {
 
         div {
 
-            style: "
-                margin-bottom:20px;
-                padding:10px;
-                border:1px solid #ccc;
-                border-radius:8px;
-            ",
+            class: "panel-card",
 
             h3 {
+
+                class: "panel-title",
+
                 "🏷️ Tags"
             }
 
-            for tag in &props.tags {
+            input {
 
-                div {
+                class: "tags-search",
 
-                    style: {
+                r#type: "text",
 
-                        let selected =
-                            props.selected_tag
-                                .as_ref()
-                                .map(|t| t == &tag.name)
-                                .unwrap_or(false);
+                placeholder: "🔍 Rechercher un tag...",
 
-                        if selected {
+                value: "{tag_filter()}",
 
-                            "
-                            cursor:pointer;
-                            padding:4px;
-                            background:#3b82f6;
-                            color:white;
-                            border-radius:4px;
-                            "
+                oninput: move |evt| {
+
+                    tag_filter.set(
+                        evt.value()
+                    );
+                },
+            }
+
+            div {
+
+                class: "tag-list",
+
+                for tag in sorted_tags
+                    .iter()
+                    .filter(|tag| {
+
+                        if filter.is_empty() {
+
+                            true
+
                         } else {
 
-                            "
-                            cursor:pointer;
-                            padding:4px;
-                            "
+                            tag.name
+                                .to_lowercase()
+                                .contains(&filter)
                         }
-                    },
+                    })
+                    .take(50)
+                {
 
-                    onclick: {
+                    div {
 
-                        let callback =
-                            props.on_select.clone();
+                        class: if props.selected_tag.as_ref()
+                            == Some(&tag.name)
+                        {
+                            "tag-item tag-item-selected"
+                        } else {
+                            "tag-item"
+                        },
 
-                        let tag_name =
-                            tag.name.clone();
+                        onclick: {
 
-                        move |_| {
+                            let name =
+                                tag.name.clone();
 
-                            callback.call(
-                                tag_name.clone()
-                            );
+                            let callback =
+                                props.on_select.clone();
+
+                            move |_| {
+
+                                callback.call(
+                                    name.clone()
+                                );
+                            }
+                        },
+
+                        span {
+
+                            class: "tag-name",
+
+                            "{tag.name}"
                         }
-                    },
 
-                    "{tag.name} ({tag.count})"
+                        span {
+
+                            class: "tag-count",
+
+                            "{tag.count}"
+                        }
+                    }
                 }
             }
 
             button {
+
+                class: "tag-clear-button",
 
                 onclick: move |_| {
 
                     props.on_clear.call(());
                 },
 
-                "Effacer filtre"
+                "Effacer le filtre"
             }
         }
     }

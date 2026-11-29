@@ -58,14 +58,7 @@ pub fn DetailsPanel(
     rsx! {
         
         div {
-
-            style: "
-                width:350px;
-                padding:16px;
-                border-left:1px solid #444;
-                overflow:auto;
-            ",
-
+            class: "details-panel",
             h2 {
                 "Détails"
             }
@@ -102,11 +95,11 @@ pub fn DetailsPanel(
             {
 
                 h3 {
-
+                    class: "details-title",
                     if media.favorite {
                         "⭐ "
                     }
-
+                    
                     "{media.filename}"
                 }
                 button {
@@ -311,7 +304,7 @@ pub fn DetailsPanel(
                 if props.media_tags.is_empty() {
 
                     p {
-                        style: "color:#888;",
+                        class: "details-meta",
                         "Aucun tag"
                     }
 
@@ -330,16 +323,10 @@ pub fn DetailsPanel(
 
                             div {
 
-                                style: "
-                                    display:flex;
-                                    align-items:center;
-                                    gap:4px;
-                                    background:#e5e7eb;
-                                    padding:4px 8px;
-                                    border-radius:12px;
-                                ",
+                                class: "details-tags",
 
                                 span {
+                                    class: "tag-badge",
                                     "{tag}"
                                 }
 
@@ -370,14 +357,8 @@ pub fn DetailsPanel(
                     &media.thumbnail_data
                 {
                     img {
-
+                        class: "details-preview",
                         src: "{data_uri}",
-
-                        style: "
-                            width:100%;
-                            max-height:250px;
-                            object-fit:contain;
-                        ",
                     }
                 }
             }

@@ -2,53 +2,23 @@ use dioxus::prelude::*;
 
 use crate::services::library_service;
 use crate::{app_state::AppState, database::sqlite};
-
-/* use crate::ui::components::statistics_panel::StatisticsPanel; */
+use crate::ui::styles::APP_CSS;
+use crate::ui::components::statistics_panel::StatisticsPanel;
 use crate::ui::components::folders_panel::{
     FolderViewModel,
     FoldersPanel,
 };
-
+use crate::ui::components::toolbar::Toolbar;
 use crate::ui::components::tags_panel::{
     TagViewModel,
     TagsPanel,
 };
 use crate::ui::components::media_grid::MediaGrid;
 use crate::ui::components::details_panel::DetailsPanel;
-/* fn format_file_size(size: u64) -> String {
-    const KB: f64 = 1024.0;
-    const MB: f64 = KB * 1024.0;
-    const GB: f64 = MB * 1024.0;
-
-    let size_f = size as f64;
-
-    if size_f >= GB {
-        format!("{:.2} Go", size_f / GB)
-    } else if size_f >= MB {
-        format!("{:.2} Mo", size_f / MB)
-    } else if size_f >= KB {
-        format!("{:.2} Ko", size_f / KB)
-    } else {
-        format!("{} octets", size)
-    }
-} */
-
-/* fn format_duration(seconds: f64) -> String {
-    let total = seconds.round() as u64;
-
-    let h = total / 3600;
-    let m = (total % 3600) / 60;
-    let s = total % 60;
-
-    if h > 0 {
-        format!("{h:02}:{m:02}:{s:02}")
-    } else {
-        format!("{m:02}:{s:02}")
-    }
-} */
 
 #[component]
 pub fn App() -> Element {
+     
     let state = use_context::<AppState>();
     let mut search_text = use_signal(String::new);
     use crate::models::media::MediaFile;
@@ -135,44 +105,44 @@ pub fn App() -> Element {
 
     let medias_sorted = if let Some(list) = &*medias.read_unchecked() {
         
-    let mut medias = list.clone();
+        let mut medias = list.clone();
 
-    match sort_mode().as_str() {
+        match sort_mode().as_str() {
 
-        "favorite" => {
-            medias.sort_by_key(|m| !m.favorite);
+            "favorite" => {
+                medias.sort_by_key(|m| !m.favorite);
+            }
+
+            "size" => {
+                medias.sort_by_key(
+                    |m| std::cmp::Reverse(
+                        m.file_size.unwrap_or(0)
+                    )
+                );
+            }
+
+            "duration" => {
+                medias.sort_by(|a, b| {
+                    b.duration
+                        .partial_cmp(&a.duration)
+                        .unwrap_or(std::cmp::Ordering::Equal)
+                });
+            }
+
+            "extension" => {
+                medias.sort_by(|a, b| {
+                    a.extension.cmp(&b.extension)
+                });
+            }
+
+            _ => {
+                medias.sort_by(|a, b| {
+                    a.filename.cmp(&b.filename)
+                });
+            }
         }
 
-        "size" => {
-            medias.sort_by_key(
-                |m| std::cmp::Reverse(
-                    m.file_size.unwrap_or(0)
-                )
-            );
-        }
-
-        "duration" => {
-            medias.sort_by(|a, b| {
-                b.duration
-                    .partial_cmp(&a.duration)
-                    .unwrap_or(std::cmp::Ordering::Equal)
-            });
-        }
-
-        "extension" => {
-            medias.sort_by(|a, b| {
-                a.extension.cmp(&b.extension)
-            });
-        }
-
-        _ => {
-            medias.sort_by(|a, b| {
-                a.filename.cmp(&b.filename)
-            });
-        }
-    }
-
-    medias
+        medias
 
     } else {
         Vec::new()
@@ -197,10 +167,10 @@ pub fn App() -> Element {
                 .unwrap_or_default()
         }
     });
-    /* let pool_for_stats =
-        pool.clone(); */
+    let pool_for_stats =
+        pool.clone();
 
-/*     let stats = use_resource(move || {
+    let stats = use_resource(move || {
 
         let pool =
             pool_for_stats.clone();
@@ -214,7 +184,7 @@ pub fn App() -> Element {
                 .await
                 .ok()
         }
-    }); */
+    });
 
 
 
@@ -252,35 +222,55 @@ pub fn App() -> Element {
     });
     let delete_folder = Callback::new({
 
+    let pool =
+        pool_for_rescan.clone();
+
+    let mut refresh =
+        refresh_counter;
+
+    move |path: String| {
+
         let pool =
-            pool_for_rescan.clone();
+            pool.clone();
 
-        let mut refresh =
-            refresh_counter;
+        spawn(async move {
 
-        move |path: String| {
+            println!(
+                "Deleting folder {}",
+                path
+            );
 
-            let pool =
-                pool.clone();
+            match sqlite::remove_folder(
+                &pool,
+                &path,
+            )
+            .await {
 
-            spawn(async move {
+                Ok(_) => {
 
-                let _ =
-                    sqlite::remove_folder(
-                        &pool,
-                        &path,
-                    )
-                    .await;
+                    println!(
+                        "Folder deleted"
+                    );
 
-                let current =
-                    refresh();
+                    let current =
+                        refresh();
 
-                refresh.set(
-                    current + 1
-                );
-            });
-        }
-    });
+                    refresh.set(
+                        current + 1
+                    );
+                }
+
+                Err(e) => {
+
+                    eprintln!(
+                        "Delete error: {}",
+                        e
+                    );
+                }
+            }
+        });
+    }
+});
 
     let select_media =
         Callback::new({
@@ -321,38 +311,39 @@ pub fn App() -> Element {
                 selected_tag.set(None);
             }
         });
-        let pool_for_media_tags =
-            pool.clone();
+    
+    let pool_for_media_tags =
+        pool.clone();
 
-        let media_tags = use_resource(move || {
+    let media_tags = use_resource(move || {
 
-            let pool =
-             pool_for_media_tags.clone();
+        let pool =
+            pool_for_media_tags.clone();
 
-            let selected = selected_media();
+        let selected = selected_media();
 
-            let refresh = refresh_counter();
+        let refresh = refresh_counter();
 
-            async move {
+        async move {
 
-                let _ = refresh;
+            let _ = refresh;
 
-                match selected {
+            match selected {
 
-                    Some(media) => {
+                Some(media) => {
 
-                        sqlite::get_media_tags(
-                            &pool,
-                            &media.path,
-                        )
-                        .await
-                        .unwrap_or_default()
-                    }
-
-                    None => vec![],
+                    sqlite::get_media_tags(
+                        &pool,
+                        &media.path,
+                    )
+                    .await
+                    .unwrap_or_default()
                 }
+
+                None => vec![],
             }
-        });
+        }
+    });
 
     let toggle_favorite =
     Callback::new({
@@ -422,11 +413,6 @@ pub fn App() -> Element {
 
     let pool_for_all_tags =
         pool.clone();
-
-    let pool_for_all_tags =
-        pool.clone();
-
-
 
     let all_tags = use_resource(move || {
 
@@ -628,6 +614,74 @@ pub fn App() -> Element {
             }
         }
     });
+    let mut thumb_size =
+        use_signal(|| 180);
+
+    let pool_for_settings =
+        pool.clone();
+
+    let pool_for_sort_settings =
+        pool.clone();
+
+    let pool_for_favorites_settings =
+        pool.clone();
+
+    let pool_for_thumbnail_settings =
+        pool.clone();
+
+    use_resource(move || {
+
+        let pool =
+            pool_for_settings.clone();
+
+        async move {
+
+            if let Some(value) =
+                sqlite::get_setting(
+                    &pool,
+                    "sort_mode",
+                )
+                .await
+            {
+                sort_mode.set(value);
+            }
+
+            if let Some(value) =
+                sqlite::get_setting(
+                    &pool,
+                    "show_favorites",
+                )
+                .await
+            {
+                show_favorites.set(
+                    value == "1"
+                );
+            }
+
+            if let Some(value) =
+                sqlite::get_setting(
+                    &pool,
+                    "thumbnail_size",
+                )
+                .await
+            {
+                if let Ok(size) =
+                    value.parse::<i32>()
+                {
+                    thumb_size.set(size);
+                }
+            }
+        }
+    });
+
+    let pool_for_sort_settings =
+        pool.clone();
+
+    let pool_for_favorites_settings =
+        pool.clone();
+
+    let pool_for_thumbnail_settings =
+        pool.clone();
 
     let current_analysis =
         ai_analysis
@@ -636,30 +690,215 @@ pub fn App() -> Element {
             .cloned()
             .unwrap_or(None);
 
+    let change_sort =
+        Callback::new({
+
+            let mut sort_mode =
+                sort_mode;
+
+            let pool =
+                pool_for_sort_settings.clone();
+
+            move |value: String| {
+
+                sort_mode.set(value.clone());
+
+                let pool =
+                    pool.clone();
+
+                spawn(async move {
+
+                    let _ =
+                        sqlite::set_setting(
+                            &pool,
+                            "sort_mode",
+                            &value,
+                        )
+                        .await;
+                });
+            }
+        });
+
+    let change_search =
+        Callback::new({
+
+            let mut search_text =
+                search_text;
+
+            move |value: String| {
+
+                search_text.set(value);
+            }
+        });
+
+    let change_thumbnail_size =
+        Callback::new({
+
+            let mut thumb_size =
+                thumb_size;
+
+            let pool =
+                pool_for_thumbnail_settings.clone();
+
+            move |value: i32| {
+
+                thumb_size.set(value);
+
+                let pool =
+                    pool.clone();
+
+                spawn(async move {
+
+                    let _ =
+                        sqlite::set_setting(
+                            &pool,
+                            "thumbnail_size",
+                            &value.to_string(),
+                        )
+                        .await;
+                });
+            }
+        });
+
+    let toggle_favorites =
+        Callback::new({
+
+            let mut show_favorites =
+                show_favorites;
+
+            let pool =
+                pool_for_favorites_settings.clone();
+
+            move |_| {
+
+                let value =
+                    !show_favorites();
+
+                show_favorites.set(value);
+
+                let pool =
+                    pool.clone();
+
+                spawn(async move {
+
+                    let _ =
+                        sqlite::set_setting(
+                            &pool,
+                            "show_favorites",
+                            if value { "1" } else { "0" },
+                        )
+                        .await;
+                });
+            }
+        });
+    let thumb_css = format!(
+        ":root {{
+            --thumb-size: {}px;
+        }}",
+        thumb_size()
+    );
+    let mut sidebar_width =
+        use_signal(|| 220);
+
+    let mut details_width =
+        use_signal(|| 300);
+
+    let change_sidebar_width =
+        Callback::new({
+
+            let mut sidebar_width =
+                sidebar_width;
+
+            move |value: i32| {
+
+                sidebar_width.set(value);
+            }
+        });
+
+    let change_details_width =
+        Callback::new({
+
+            let mut details_width =
+                details_width;
+
+            move |value: i32| {
+
+                details_width.set(value);
+            }
+        });
+
+    let mut view_mode =
+        use_signal(|| "grid".to_string());
+
+    let change_view_mode =
+        Callback::new({
+
+            let mut view_mode =
+                view_mode;
+
+            move |value: String| {
+
+                view_mode.set(value);
+            }
+        });
+
     rsx! {
+
+       document::Style {
+            {APP_CSS.as_str()}
+        }
+
+        
+        // Base
         div {
-            style: "display:flex; height:100vh;",
-
-            // Galerie
+            class: "app-layout",
+            style: format!(
+                "--thumb-size:{}px;",
+                thumb_size()
+            ),
+            // Left column
             div {
-                style: "
-                    flex:1;
-                    overflow:auto;
-                    padding:16px;
-                ",
+                class: "sidebar",
+                h1 { "Rust Media Library" }
+                if let Some(Some(stats)) =
+                    &*stats.read_unchecked()
+                {
+                    StatisticsPanel {
 
-                                    h1 { "Rust Media Library" }
+                        total_media:
+                            stats.total_media,
 
+                        total_images:
+                            stats.total_images,
+
+                        total_videos:
+                            stats.total_videos,
+
+                        total_favorites:
+                            stats.total_favorites,
+
+                        total_tags:
+                            stats.total_tags,
+
+                        total_size:
+                            stats.total_size,
+                    }
+                }
+                // Both buttons
                 div {
                     style: "
-        display:flex;
-        gap:10px;
-        margin-bottom:16px;
-    ",
-
+                        display:flex;
+                        gap:10px;
+                        margin-bottom:16px;
+                    ",
+                    
                     button {
                         onclick: {
+
                             let pool = pool_for_rescan.clone();
+
+                            let mut refresh =
+                                refresh_counter;
 
                             move |_| {
 
@@ -667,10 +906,13 @@ pub fn App() -> Element {
                                     rfd::FileDialog::new()
                                         .pick_folder()
                                 {
-                                    let folder =
-                                        folder.to_string_lossy().to_string();
 
-                                    let pool = pool.clone();
+                                    let folder =
+                                        folder.to_string_lossy()
+                                            .to_string();
+
+                                    let pool =
+                                        pool.clone();
 
                                     spawn(async move {
 
@@ -681,15 +923,19 @@ pub fn App() -> Element {
                                             )
                                             .await
                                         {
+
                                             eprintln!(
                                                 "Erreur ajout dossier : {}",
                                                 e
                                             );
+
                                         } else {
+
                                             println!(
                                                 "Dossier ajouté : {}",
                                                 folder
                                             );
+
                                             let _ =
                                                 library_service::rescan_library(
                                                     &pool,
@@ -697,6 +943,13 @@ pub fn App() -> Element {
                                                     |_current, _total| {},
                                                 )
                                                 .await;
+
+                                            let current =
+                                                refresh();
+
+                                            refresh.set(
+                                                current + 1
+                                            );
                                         }
                                     });
                                 }
@@ -708,9 +961,10 @@ pub fn App() -> Element {
 
                     button {
                         style: "
-            padding:10px;
-            cursor:pointer;
-        ",
+                            padding:6px 10px;
+                            font-size:13px;
+                            cursor:pointer;
+                        ",
 
                         onclick: {
                             let pool = pool_for_rescan.clone();
@@ -762,218 +1016,227 @@ pub fn App() -> Element {
                     }
                 }
 
-                                            if is_scanning() {
+                                // Folders monitored                            
+                if let Some(folder_list)
+                    = &*folders.read_unchecked()
+                {
+                    FoldersPanel {
 
-                                                div {
-                                                    style: "
-                                                        margin-top:10px;
-                                                        margin-bottom:20px;
-                                                        padding:10px;
-                                                        border:1px solid #ccc;
-                                                        border-radius:8px;
-                                                    ",
+                        folders: folder_list
+                            .iter()
+                            .map(|f| FolderViewModel {
 
-                                                    p {
-                                                        "🔄 Scan en cours..."
-                                                    }
+                                path:
+                                    f.path.clone(),
 
-                                                    p {
-                                                        "{scan_progress().0} / {scan_progress().1}"
-                                                    }
+                                enabled:
+                                    f.enabled,
 
-                                                    progress {
-                                                        max: "{scan_progress().1}",
-                                                        value: "{scan_progress().0}",
+                                media_count:
+                                    f.media_count,
+                            })
+                            .collect(),
 
-                                                        style: "
-                                                        width:100%;
-                                                        height:20px;
-                                                    ",
-                                                    }
-                                                }
-                                            }
-                                          if let Some(tags) =
-                                                &*tags_panel.read_unchecked()
-                                            {
-                                                TagsPanel {
+                        on_toggle:
+                            toggle_folder,
 
-                                                    tags: tags
-                                                        .iter()
-                                                        .map(|tag| TagViewModel {
+                        on_delete:
+                            delete_folder,
+                    }
 
-                                                            name:
-                                                                tag.name.clone(),
+                }
 
-                                                            count:
-                                                                tag.count,
-                                                        })
-                                                        .collect(),
+                // Progress scan
+                if is_scanning() {
 
-                                                    selected_tag:
-                                                        selected_tag(),
+                    div {
+                        style: "
+                            margin-top:10px;
+                            margin-bottom:20px;
+                            padding:10px;
+                            border:1px solid #ccc;
+                            border-radius:8px;
+                        ",
 
-                                                    on_select:
-                                                        select_tag,
+                        p {
+                            "🔄 Scan en cours..."
+                        }
 
-                                                    on_clear:
-                                                        clear_tag_filter,
-                                                }
-                                            }
-                                            p { "Médias présents dans SQLite :" }
-                                            if let Some(folder_list)
-                                                = &*folders.read_unchecked()
-                                            {
-                                                FoldersPanel {
+                        p {
+                            "{scan_progress().0} / {scan_progress().1}"
+                        }
 
-                                                    folders: folder_list
-                                                        .iter()
-                                                        .map(|f| FolderViewModel {
+                        progress {
+                            max: "{scan_progress().1}",
+                            value: "{scan_progress().0}",
 
-                                                            path:
-                                                                f.path.clone(),
+                            style: "
+                            width:100%;
+                            height:20px;
+                        ",
+                        }
+                    }
+                }
+                
+                // Tags list
+                if let Some(tags) =
+                    &*tags_panel.read_unchecked()
+                {
+                    TagsPanel {
 
-                                                            enabled:
-                                                                f.enabled,
+                        tags: tags
+                            .iter()
+                            .map(|tag| TagViewModel {
 
-                                                            media_count:
-                                                                f.media_count,
-                                                        })
-                                                        .collect(),
+                                name:
+                                    tag.name.clone(),
 
-                                                    on_toggle:
-                                                        toggle_folder,
+                                count:
+                                    tag.count,
+                            })
+                            .collect(),
 
-                                                    on_delete:
-                                                        delete_folder,
-                                                }
+                        selected_tag:
+                            selected_tag(),
 
-                                            }
-                                            select {
+                        on_select:
+                            select_tag,
 
-                                                onchange: move |evt| {
-                                                    sort_mode.set(
-                                                        evt.value()
-                                                    );
-                                                },
+                        on_clear:
+                            clear_tag_filter,
+                    }
+                } 
+            }
+            // Media grid CENTER PANEL
+            div {
+                class: "main-panel",
+                
+                // Order thumbs list & filter & bookmark                           
+                div {
 
-                                                option {
-                                                    value: "name",
-                                                    "Nom"
-                                                }
+                    class: "toolbar",
 
-                                                option {
-                                                    value: "favorite",
-                                                    "Favoris"
-                                                }
+                    // Ligne 1
+                    div {
 
-                                                option {
-                                                    value: "size",
-                                                    "Taille"
-                                                }
+                        class: "toolbar-row",
+                        span { "Trier par :" }
+                        Toolbar {
 
-                                                option {
-                                                    value: "duration",
-                                                    "Durée"
-                                                }
+                            sort_mode:
+                                sort_mode(),
 
-                                                option {
-                                                    value: "extension",
-                                                    "Extension"
-                                                }
-                                            }
-                                            input {
-                                                r#type: "text",
+                            search_text:
+                                search_text(),
 
-                                                placeholder: "🔍 Rechercher...",
+                            show_favorites:
+                                show_favorites(),
 
-                                                value: "{search_text()}",
+                            thumbnail_size:
+                                thumb_size(),
 
-                                                oninput: move |evt| {
-                                                    search_text.set(evt.value());
-                                                },
+                            sidebar_width:
+                                sidebar_width(),
 
-                                                style: "
-                                                    width:100%;
-                                                    padding:8px;
-                                                    margin-bottom:12px;
-                                                ",
-                                            }
-                                            label {
+                            details_width:
+                                details_width(),
 
-                                                input {
-                                                    r#type: "checkbox",
+                            on_sort_change:
+                                change_sort,
 
-                                                    checked: show_favorites(),
+                            on_search_change:
+                                change_search,
 
-                                                    onchange: move |_| {
+                            on_favorites_toggle:
+                                toggle_favorites,
 
-                                                        show_favorites.set(
-                                                            !show_favorites()
-                                                        );
-                                                    },
-                                                }
+                            on_thumbnail_size_change:
+                                change_thumbnail_size,
 
-                                                " Afficher uniquement les favoris"
-                                            }
-                                            
-                                            if !medias_sorted.is_empty() {
-                                                
-                                                MediaGrid {
+                            on_sidebar_width_change:
+                                change_sidebar_width,
 
-                                                    medias:
-                                                        medias_sorted.clone(),
+                            on_details_width_change:
+                                change_details_width,
 
-                                                    tagged_paths:
-                                                        tagged_paths.clone(),
+                            view_mode:
+                                view_mode(),
 
-                                                    search_text:
-                                                        search_text(),
+                            on_view_mode_change:
+                                change_view_mode,
+                        }
+                        
+                    
+                    }    
+                }
+                h2 {
+                    class: "panel-title",
+                    "Bibliothèque"
+                }
+                if !medias_sorted.is_empty() {
+                    
+                    MediaGrid {
 
-                                                    selected_tag:
-                                                        selected_tag(),
+                        medias:
+                            medias_sorted.clone(),
 
-                                                    favorites_only:
-                                                        show_favorites(),
+                        tagged_paths:
+                            tagged_paths.clone(),
 
-                                                    on_select:
-                                                        select_media,
-                                                }
+                        search_text:
+                            search_text(),
 
-                                            } else {
+                        selected_tag:
+                            selected_tag(),
 
-                                                p {
-                                                    "Chargement..."
-                                                }
-                                            }
-                                        }
+                        favorites_only:
+                            show_favorites(),
 
-                                        // Panneau de détails
-                                        DetailsPanel {
+                        selected_media:
+                            selected_media(),
 
-                                             media:
-                                                selected_media(),
+                        on_select:
+                            select_media,
 
-                                            media_tags:
-                                                current_tags,
+                        view_mode:
+                            view_mode(),
+                    }
 
-                                            all_tags:
-                                                current_all_tags,
+                } else {
 
-                                            on_toggle_favorite:
-                                                toggle_favorite,
-
-                                            on_add_tag:
-                                                add_tag,
-
-                                            on_assign_tag:
-                                                assign_tag,
-
-                                            on_remove_tag:
-                                                remove_tag,
-                                        }
+                    p {
+                        "Chargement..."
+                    }
+                }
+            }
                                         
+                                    
+            // RIGHT PANEL
+            // Panneau de détails
+            DetailsPanel {
 
+                    media:
+                    selected_media(),
 
+                media_tags:
+                    current_tags,
+
+                all_tags:
+                    current_all_tags,
+
+                on_toggle_favorite:
+                    toggle_favorite,
+
+                on_add_tag:
+                    add_tag,
+
+                on_assign_tag:
+                    assign_tag,
+
+                on_remove_tag:
+                    remove_tag,
+            }
+                                        
 
         }
     }

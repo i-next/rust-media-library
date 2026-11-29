@@ -17,6 +17,11 @@ pub struct MediaGridProps {
     pub favorites_only: bool,
 
     pub on_select: Callback<MediaFile>,
+
+    pub selected_media: Option<MediaFile>,
+
+    pub view_mode: String,
+
 }
 fn media_matches_filters(
     media: &MediaFile,
@@ -85,12 +90,11 @@ pub fn MediaGrid(
     rsx! {
 
         div {
-
-            style: "
-                display:flex;
-                flex-wrap:wrap;
-                gap:16px;
-            ",
+            class: if props.view_mode == "list" {
+                "media-list"
+            } else {
+                "media-grid"
+            },
 
             for media in props.medias
                 .iter()
@@ -114,6 +118,12 @@ pub fn MediaGrid(
 
                     media:
                         media.clone(),
+
+                    selected:
+                        props.selected_media
+                            .as_ref()
+                            .map(|m| m.path == media.path)
+                            .unwrap_or(false),
 
                     on_select:
                         props.on_select.clone(),

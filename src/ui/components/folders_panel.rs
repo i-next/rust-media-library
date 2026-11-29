@@ -2,21 +2,19 @@ use dioxus::prelude::*;
 
 #[derive(Clone, PartialEq)]
 pub struct FolderViewModel {
-
     pub path: String,
-
     pub enabled: bool,
-
     pub media_count: i64,
 }
+
 #[derive(Props, Clone, PartialEq)]
 pub struct FoldersPanelProps {
     pub folders: Vec<FolderViewModel>,
 
-    pub on_delete: Callback<String>,
-
     pub on_toggle: Callback<(String, bool)>,
-}  
+
+    pub on_delete: Callback<String>,
+}
 
 #[component]
 pub fn FoldersPanel(
@@ -27,87 +25,105 @@ pub fn FoldersPanel(
 
         div {
 
-            style: "
-                margin-bottom:20px;
-                padding:10px;
-                border:1px solid #ccc;
-                border-radius:8px;
-            ",
+            class: "panel-card",
 
             h3 {
-                "📂 Dossiers surveillés"
+                class: "panel-title",
+
+                "📁 Dossiers"
             }
 
-            for folder in &props.folders {
+            div {
 
-                div {
+                class: "folder-list",
 
-                    style: "
-                        display:flex;
-                        justify-content:space-between;
-                        align-items:center;
-                        margin-bottom:4px;
-                    ",
+                for folder in &props.folders {
 
                     div {
 
-                        style: "
-                            display:flex;
-                            align-items:center;
-                            gap:8px;
-                        ",
-
-                        input {
-
-                            r#type: "checkbox",
-
-                            checked: folder.enabled,
-
-                            onchange: {
-                                let path = folder.path.clone();
-                                let callback = props.on_toggle.clone();
-
-                                move |evt: FormEvent| {
-
-                                    callback.call((
-                                        path.clone(),
-                                        evt.checked(),
-                                    ));
-                                }
-                            }
-                        }
-
-                        span {
-                            "{folder.path}"
-                        }
-
-                        span {
-
-                            style: "
-                                color:#666;
-                                font-size:12px;
-                            ",
-
-                            "({folder.media_count})"
-                        }
-                    }
-
-                    button {
-
-                        onclick: {
-                            let path = folder.path.clone();
-                            let callback =
-                                props.on_delete.clone();
-
-                            move |_| {
-
-                                callback.call(
-                                    path.clone()
-                                );
-                            }
+                        class: if folder.enabled {
+                            "folder-item folder-enabled"
+                        } else {
+                            "folder-item folder-disabled"
                         },
 
-                        "❌"
+                        div {
+
+                            class: "folder-header",
+
+                            div {
+
+                                class: "folder-path",
+
+                                "{folder.path}"
+                            }
+                        }
+
+                        div {
+
+                            class: "folder-count",
+
+                            "{folder.media_count} média(s)"
+                        }
+
+                        div {
+
+                            class: "folder-actions",
+
+                            button {
+
+                                class: "folder-button",
+
+                                onclick: {
+
+                                    let callback =
+                                        props.on_toggle.clone();
+
+                                    let path =
+                                        folder.path.clone();
+
+                                    let new_state =
+                                        !folder.enabled;
+
+                                    move |_| {
+
+                                        callback.call((
+                                            path.clone(),
+                                            new_state,
+                                        ));
+                                    }
+                                },
+
+                                if folder.enabled {
+                                    "Désactiver"
+                                } else {
+                                    "Activer"
+                                }
+                            }
+
+                            button {
+
+                                class: "folder-button",
+
+                                onclick: {
+
+                                    let callback =
+                                        props.on_delete.clone();
+
+                                    let path =
+                                        folder.path.clone();
+
+                                    move |_| {
+
+                                        callback.call(
+                                            path.clone()
+                                        );
+                                    }
+                                },
+
+                                "Supprimer"
+                            }
+                        }
                     }
                 }
             }
