@@ -1,21 +1,4 @@
 pub const LAYOUT_CSS: &str = r#"
-:root {
-    --sidebar-width: 220px;
-    --details-width: 300px;
-    --thumb-size: 180px;
-
-    --bg-main: #181818;
-    --bg-panel: #202020;
-    --bg-card: #2a2a2a;
-
-    --border: #333;
-    --border-light: #444;
-
-    --text-main: #f0f0f0;
-    --text-secondary: #b0b0b0;
-
-    --accent: #2563eb
-}
 
 .app-layout {
     display:flex;
