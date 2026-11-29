@@ -74,6 +74,37 @@ pub const TOOLBAR_CSS: &str = r#"
     background: #3a3a3a;
 }
 
+.toolbar-actions {
+
+    display: flex;
+
+    gap: 10px;
+
+    margin-bottom: 16px;
+}
+
+.toolbar-button {
+
+    padding: 6px 10px;
+
+    font-size: 13px;
+
+    cursor: pointer;
+
+    border: 1px solid var(--border-light);
+
+    border-radius: 8px;
+
+    background: var(--bg-card);
+
+    color: var(--text-main);
+}
+
+.toolbar-button:hover {
+
+    background: #353535;
+}
+
 @media (min-width: 3000px) {
 
     .toolbar {

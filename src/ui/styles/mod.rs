@@ -8,6 +8,7 @@ pub mod tags_panel;
 pub mod media_card;
 pub mod panel;
 pub mod folders_panel;
+pub mod scan_panel;
 
 use std::sync::LazyLock;
 use toolbar::TOOLBAR_CSS;
@@ -18,7 +19,7 @@ use statistics_panel::STATISTICS_PANEL_CSS;
 pub static APP_CSS: LazyLock<String> =
     LazyLock::new(|| {
         format!(
-            "{}{}{}{}{}{}{}{}{}{}{}",
+            "{}{}{}{}{}{}{}{}{}{}{}{}",
             layout::LAYOUT_CSS,
             sidebar::SIDEBAR_CSS,
             media_grid::MEDIA_GRID_CSS,
@@ -30,5 +31,6 @@ pub static APP_CSS: LazyLock<String> =
             panel::PANEL_CSS,
             folders_panel::FOLDERS_PANEL_CSS,
             statistics_panel::STATISTICS_PANEL_CSS,
+            scan_panel::SCAN_PANEL_CSS,
         )
     });

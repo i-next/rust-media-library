@@ -120,11 +120,7 @@ pub fn DetailsPanel(
                         }
                     },
 
-                    style: "
-                        width:100%;
-                        margin-bottom:10px;
-                        padding:8px;
-                    ",
+                    class: "details-button",
 
                     if media.favorite {
 
@@ -167,10 +163,7 @@ pub fn DetailsPanel(
 
                 p {
 
-                    style: "
-                        word-break:break-all;
-                        font-size:12px;
-                    ",
+                    class: "details-path",
 
                     "{media.path}"
                 }
@@ -312,12 +305,7 @@ pub fn DetailsPanel(
 
                     div {
 
-                        style: "
-                            display:flex;
-                            flex-wrap:wrap;
-                            gap:6px;
-                            margin-bottom:12px;
-                        ",
+                        class: "details-tags-container",
 
                         for tag in &props.media_tags {
 

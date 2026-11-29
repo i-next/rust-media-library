@@ -96,4 +96,49 @@ pub const DETAILS_PANEL_CSS: &str = r#"
 .details-button:hover {
     background: #353535;
 }
+
+.details-button {
+
+    width: 100%;
+
+    margin-bottom: 10px;
+
+    padding: 8px;
+
+    border: 1px solid var(--border-light);
+
+    border-radius: 8px;
+
+    background: var(--bg-card);
+
+    color: var(--text-main);
+
+    cursor: pointer;
+}
+
+.details-button:hover {
+
+    background: #353535;
+}
+
+.details-path {
+
+    word-break: break-all;
+
+    font-size: 12px;
+
+    color: var(--text-secondary);
+}
+
+.details-tags-container {
+
+    display: flex;
+
+    flex-wrap: wrap;
+
+    gap: 6px;
+
+    margin-bottom: 12px;
+}
+
 "#;

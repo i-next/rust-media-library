@@ -886,11 +886,7 @@ pub fn App() -> Element {
                 }
                 // Both buttons
                 div {
-                    style: "
-                        display:flex;
-                        gap:10px;
-                        margin-bottom:16px;
-                    ",
+                    class: "toolbar-actions",
                     
                     button {
                         onclick: {
@@ -960,11 +956,7 @@ pub fn App() -> Element {
                     }
 
                     button {
-                        style: "
-                            padding:6px 10px;
-                            font-size:13px;
-                            cursor:pointer;
-                        ",
+                        class: "toolbar-button",
 
                         onclick: {
                             let pool = pool_for_rescan.clone();
@@ -1050,30 +1042,23 @@ pub fn App() -> Element {
                 if is_scanning() {
 
                     div {
-                        style: "
-                            margin-top:10px;
-                            margin-bottom:20px;
-                            padding:10px;
-                            border:1px solid #ccc;
-                            border-radius:8px;
-                        ",
+                        class: "scan-panel",
+                        
 
                         p {
                             "🔄 Scan en cours..."
                         }
 
                         p {
+                            class: "scan-progress",
                             "{scan_progress().0} / {scan_progress().1}"
                         }
 
                         progress {
+                            class: "progress-bar",
                             max: "{scan_progress().1}",
                             value: "{scan_progress().0}",
 
-                            style: "
-                            width:100%;
-                            height:20px;
-                        ",
                         }
                     }
                 }
