@@ -114,80 +114,7 @@ pub async fn media_count(pool: &SqlitePool) -> Result<i64> {
 
     Ok(count)
 }
-/* pub async fn get_all_media(pool: &SqlitePool) -> Result<Vec<MediaFile>> {
-    let rows = sqlx::query_as::<
-        _,
-        (
-            String,
-            String,
-            String,
-            String,
-            Option<String>,
-            Option<i64>,
-            Option<i64>,
-            Option<i64>,
-            Option<f64>,
-            i64,
-        ),
-    >(
-        r#"
-        SELECT
-            path,
-            filename,
-            extension,
-            media_type,
-            thumbnail_path,
-            file_size,
-            width,
-            height,
-            duration,
-            favorite
-        FROM media
-        ORDER BY filename
-        "#,
-    )
-    .fetch_all(pool)
-    .await?;
 
-    let current_dir = std::env::current_dir()?;
-
-    Ok(rows
-        .into_iter()
-        .map(|r| {
-            let thumbnail_path =
-                r.4.map(|thumb| current_dir.join(thumb).to_string_lossy().to_string());
-
-            let thumbnail_data = thumbnail_path.as_ref().and_then(|path| {
-                fs::read(path).ok().map(|bytes| {
-                    format!(
-                        "data:image/jpeg;base64,{}",
-                        general_purpose::STANDARD.encode(bytes)
-                    )
-                })
-            });
-
-            MediaFile {
-                path: r.0,
-                filename: r.1,
-                extension: r.2,
-                media_type: r.3,
-
-                thumbnail_path,
-
-                thumbnail_data,
-
-                file_size: r.5.map(|v| v as u64),
-
-                width: r.6.map(|v| v as u32),
-
-                height: r.7.map(|v| v as u32),
-
-                duration: r.8,
-                favorite: false,
-            }
-        })
-        .collect())
-} */
 
 pub async fn update_thumbnail(
     pool: &SqlitePool,
@@ -301,6 +228,8 @@ pub async fn get_visible_media(pool: &SqlitePool) -> Result<Vec<MediaFile>> {
             Option<i64>,
             Option<f64>,
             i64,
+            i64,
+            i64,
         ),
     >(
         r#"
@@ -314,8 +243,17 @@ pub async fn get_visible_media(pool: &SqlitePool) -> Result<Vec<MediaFile>> {
             m.width,
             m.height,
             m.duration,
-            m.favorite
+            m.favorite,
+            m.id,
+
+            EXISTS (
+                SELECT 1
+                FROM ai_analysis ai
+                WHERE ai.media_id = m.id
+            ) AS has_ai_analysis
+
         FROM media m
+
         WHERE EXISTS (
             SELECT 1
             FROM folders f
@@ -323,6 +261,7 @@ pub async fn get_visible_media(pool: &SqlitePool) -> Result<Vec<MediaFile>> {
                 f.enabled = 1
                 AND m.path LIKE f.path || '%'
         )
+
         ORDER BY m.filename
         "#,
     )
@@ -361,6 +300,8 @@ pub async fn get_visible_media(pool: &SqlitePool) -> Result<Vec<MediaFile>> {
 
                 duration: r.8,
                 favorite: r.9 != 0,
+                id: r.10,
+                has_ai_analysis: r.11 != 0,
             }
         })
         .collect())
@@ -394,6 +335,8 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
             Option<i64>,
             Option<f64>,
             i64,
+            i64,
+            i64,
         ),
     >(
         r#"
@@ -408,6 +351,12 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
             m.height,
             m.duration,
             m.favorite,
+            m.id
+        EXISTS (
+                SELECT 1
+                FROM ai_analysis ai
+                WHERE ai.media_id = m.id
+            ) AS has_ai_analysis
         FROM media m
         JOIN media_filename_search s
             ON s.path = m.path
@@ -437,6 +386,7 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
             });
 
             MediaFile {
+                id: r.10,
                 path: r.0,
                 filename: r.1,
                 extension: r.2,
@@ -448,6 +398,7 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
                 height: r.7.map(|v| v as u32),
                 duration: r.8,
                 favorite: r.9 != 0,
+                has_ai_analysis: r.11 != 0,
             }
         })
         .collect())
@@ -461,22 +412,7 @@ pub async fn debug_sqlite_version(pool: &SqlitePool) -> Result<()> {
 
     Ok(())
 }
-/* pub async fn debug_tables(pool: &SqlitePool) -> Result<()> {
-    let tables: Vec<String> = sqlx::query_scalar(
-        r#"
-            SELECT name
-            FROM sqlite_master
-            WHERE type='table'
-            ORDER BY name
-            "#,
-    )
-    .fetch_all(pool)
-    .await?;
 
-    println!("Tables = {:?}", tables);
-
-    Ok(())
-} */
 pub async fn debug_media_search_count(pool: &SqlitePool) -> Result<()> {
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM media_search")
         .fetch_one(pool)

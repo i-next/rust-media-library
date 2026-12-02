@@ -14,6 +14,8 @@ pub struct FoldersPanelProps {
     pub on_toggle: Callback<(String, bool)>,
 
     pub on_delete: Callback<String>,
+
+    pub on_analyze: Callback<String>,
 }
 
 #[component]
@@ -69,7 +71,28 @@ pub fn FoldersPanel(
                         div {
 
                             class: "folder-actions",
+                            button {
 
+                                class: "folder-button",
+
+                                onclick: {
+
+                                    let callback =
+                                        props.on_analyze.clone();
+
+                                    let path =
+                                        folder.path.clone();
+
+                                    move |_| {
+
+                                        callback.call(
+                                            path.clone()
+                                        );
+                                    }
+                                },
+
+                                "🤖"
+                            }
                             button {
 
                                 class: "folder-button",

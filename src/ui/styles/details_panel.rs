@@ -140,5 +140,54 @@ pub const DETAILS_PANEL_CSS: &str = r#"
 
     margin-bottom: 12px;
 }
+.ai-result {
 
+    margin-top: 12px;
+
+    padding: 10px;
+
+    background: var(--bg-card);
+
+    border: 1px solid var(--border);
+
+    border-radius: var(--radius-small);
+}
+
+.ai-error {
+
+    margin-top: 10px;
+
+    color: #ff6b6b;
+}
+.ai-result {
+
+    margin-top: 12px;
+
+    padding: 10px;
+
+    background: var(--bg-card);
+
+    border: 1px solid var(--border);
+
+    border-radius: var(--radius-small);
+}
+
+.ai-error {
+
+    color: #ff6b6b;
+
+    margin-top: 10px;
+}
+.ai-result {
+
+    margin-top: 12px;
+
+    padding: 10px;
+
+    background: var(--bg-card);
+
+    border: 1px solid var(--border);
+
+    border-radius: 8px;
+}
 "#;

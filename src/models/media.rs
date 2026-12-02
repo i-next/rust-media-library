@@ -15,4 +15,8 @@ pub struct MediaFile {
     pub duration: Option<f64>,
     pub favorite: bool,
 
+    pub id: i64,
+
+    pub has_ai_analysis: bool,
+
 }

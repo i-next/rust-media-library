@@ -2,6 +2,9 @@ use dioxus::prelude::*;
 
 use crate::models::media::MediaFile;
 
+use crate::ai::models::VisionAnalysis;
+
+
 #[derive(Props, Clone, PartialEq)]
 pub struct DetailsPanelProps {
 
@@ -21,11 +24,14 @@ pub struct DetailsPanelProps {
 
     pub ai_description: Option<String>,
 
-    /* pub on_analyze: Callback<()>, */
+    pub ai_loading: bool,
 
-   /*  pub tags: Vec<String>,
+    pub on_analyze: Callback<()>,
 
-    pub ai_description: Option<String>, */
+    pub ai_analysis:
+        Option<VisionAnalysis>,
+
+    
 }
 
 fn format_file_size(size: u64) -> String {
@@ -55,6 +61,23 @@ pub fn DetailsPanel(
 
     let mut selected_tag =
         use_signal(String::new);
+    //remove mut
+    let ai_result =
+        use_signal(|| None::<VisionAnalysis>);
+    //remove mut
+    let ai_analysis =
+    use_signal(|| None::<VisionAnalysis>);
+    //remove mut
+    let ai_loading =
+        use_signal(|| false);
+    //remove mut
+    let ai_error =
+        use_signal(|| None::<String>);
+println!(
+    "DetailsPanel ai_analysis = {:?}",
+    props.ai_analysis
+);
+    
     rsx! {
         
         div {
@@ -62,33 +85,7 @@ pub fn DetailsPanel(
             h2 {
                 "Détails"
             }
-            /* button {
-
-                onclick: move |_| {
-
-                    props.on_analyze.call(());
-                },
-
-                "🤖 Analyser"
-            } */
-
-            h3 {
-                "🤖 Analyse IA"
-            }
-
-            if let Some(description) =
-                &props.ai_description
-            {
-                p {
-                    "{description}"
-                }
-            }
-            else
-            {
-                p {
-                    "Aucune analyse IA disponible."
-                }
-            }
+            
 
             if let Some(media) =
                 &props.media
@@ -341,14 +338,46 @@ pub fn DetailsPanel(
                         }
                     }
                 }
-                if let Some(data_uri) =
-                    &media.thumbnail_data
-                {
-                    img {
-                        class: "details-preview",
-                        src: "{data_uri}",
+
+            div {
+
+                class: "details-section",
+
+                h3 {
+
+                    class: "details-subtitle",
+
+                    "🤖 Analyse IA"
+                }
+
+                button {
+
+                    class: "details-button",
+
+                    disabled: props.ai_loading,
+
+                    onclick: move |_| {
+
+                        props.on_analyze.call(());
+                    },
+
+                    if props.ai_loading {
+                        "⏳ Analyse en cours..."
+                    } else {
+                        "🤖 Analyser"
                     }
                 }
+
+                
+
+            if let Some(data_uri) =
+                &media.thumbnail_data
+            {
+                img {
+                    class: "details-preview",
+                    src: "{data_uri}",
+                }
+            
             }
             else {
 
@@ -357,5 +386,86 @@ pub fn DetailsPanel(
                 }
             }
         }
+
+        if props.ai_analysis.is_some() {
+            
+            p {
+                "✅ Analyse IA présente"
+            }
+        }
+
+        if let Some(analysis) =
+                    &props.ai_analysis
+                {
+                     /* println!(
+                        "DETAILS PANEL IA = {:?}",
+                        analysis
+                    ); */
+                    h3 {
+
+                        class:
+                            "details-subtitle",
+
+                        "🤖 Analyse IA"
+                    }
+
+                    div {
+
+                        class: "ai-result",
+
+                        p {
+
+                            strong {
+                                "Description"
+                            }
+                        }
+
+                        p {
+
+                            "{analysis.description}"
+                        }
+
+                        p {
+
+                            strong {
+                                "Catégorie"
+                            }
+                        }
+
+                        if let Some(category) =
+                            &analysis.category
+                        {
+                            p {
+                                {format!("Catégorie : {}", category)}
+                            }
+                        }
+
+                        p {
+
+                            strong {
+                                "Tags"
+                            }
+                        }
+
+                        div {
+
+                            class:
+                                "details-tags-container",
+
+                            for tag in &analysis.tags {
+
+                                div {
+
+                                    class:
+                                        "details-tags",
+
+                                    "{tag}"
+                                }
+                            }
+                        }
+                    }
+                }
+            }
     }
+}   
 }

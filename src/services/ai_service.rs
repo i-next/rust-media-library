@@ -106,7 +106,8 @@ Retourne uniquement un JSON valide.
   "tags": [
     "...",
     "..."
-  ]
+  ],
+  "category": "...",
 }
 
 Description :
@@ -384,7 +385,8 @@ fn build_prompt() -> String {
         "tag1",
         "tag2",
         "tag3"
-    ]
+    ],
+    "category": "...",
     }
 
     Les tags doivent être courts.

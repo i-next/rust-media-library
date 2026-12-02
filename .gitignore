@@ -27,5 +27,5 @@ rustc-ice-*.txt
 /storage/library.db
 /storage/thumbnails/
 /storage/cache/
-
+/storage/frames/
 *.db

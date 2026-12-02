@@ -60,6 +60,16 @@ pub fn MediaCard(
                         );
                 }
             },
+            class: "media-card-thumbnail",
+            if media.has_ai_analysis {
+
+                div {
+
+                    class: "media-card-ai",
+
+                    "🤖"
+                }
+            }
 
             if media.favorite {
 

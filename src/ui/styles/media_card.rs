@@ -1,5 +1,75 @@
 pub const MEDIA_CARD_CSS: &str = r#"
 
+.media-card {
+
+    position: relative;
+
+    overflow: hidden;
+
+    background: var(--bg-card);
+
+    border: 1px solid var(--border);
+
+    border-radius: var(--radius-medium);
+
+    cursor: pointer;
+
+    transition: all 0.2s ease;
+}
+    .media-card-status {
+
+    position: absolute;
+
+    top: 8px;
+
+    left: 8px;
+
+    display: flex;
+
+    gap: 6px;
+
+    z-index: 20;
+}
+
+.media-card-ai {
+
+    position: absolute;
+
+    top: 8px;
+
+    left: 8px;
+
+    z-index: 20;
+
+    background: none;
+
+    color: white;
+
+    padding: 4px 8px;
+
+    border-radius: 20px;
+
+    font-size: 16px;
+}
+
+.media-card-favorite {
+
+    position: absolute;
+
+    top: 8px;
+
+    right: 8px;
+
+    background: none;
+
+    padding: 4px 8px;
+
+    border-radius: 20px;
+
+    z-index: 20;
+}
+
+
 .media-grid {
 
     display: grid;
@@ -75,7 +145,10 @@ pub const MEDIA_CARD_CSS: &str = r#"
 
     white-space: nowrap;
 }
+.media-card-thumbnail {
 
+    position: relative;
+}
 .media-card-extension {
 
     margin-top: 6px;
@@ -85,7 +158,7 @@ pub const MEDIA_CARD_CSS: &str = r#"
     font-size: 11px;
 }
 
-.media-card-favorite {
+/* .media-card-favorite {
 
     position: absolute;
 
@@ -100,7 +173,7 @@ pub const MEDIA_CARD_CSS: &str = r#"
     border-radius: 20px;
 
     z-index: 10;
-}
+} */
 
 .media-card-selected {
 

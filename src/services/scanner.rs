@@ -78,6 +78,7 @@ fn create_media(path: &Path) -> Option<MediaFile> {
     };
 
     Some(MediaFile {
+        id: 0,
         path: path.to_string_lossy().to_string(),
         filename,
         extension,
@@ -92,6 +93,7 @@ fn create_media(path: &Path) -> Option<MediaFile> {
 
         duration,
         favorite: false,
+        has_ai_analysis: false,
     })
 }
 fn get_video_duration(path: &Path) -> Option<f64> {

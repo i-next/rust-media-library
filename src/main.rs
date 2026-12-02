@@ -5,6 +5,7 @@ mod database;
 mod models;
 mod services;
 mod ui;
+mod ai;
 
 fn main() {
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -14,6 +15,7 @@ fn main() {
         .expect("Impossible d'initialiser SQLite");
 
     rt.block_on(async {
+        
         let folders = database::sqlite::get_folders(&pool)
             .await
             .unwrap_or_default();

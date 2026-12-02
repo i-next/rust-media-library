@@ -2,7 +2,10 @@ use dioxus::prelude::*;
 
 use crate::services::library_service;
 use crate::{app_state::AppState, database::sqlite};
+use crate::ai::models::VisionAnalysis;
+use crate::ai::analysis_service::AnalysisService;
 use crate::ui::styles::APP_CSS;
+use crate::ai::test::test_lmstudio;
 use crate::ui::components::statistics_panel::StatisticsPanel;
 use crate::ui::components::folders_panel::{
     FolderViewModel,
@@ -15,12 +18,13 @@ use crate::ui::components::tags_panel::{
 };
 use crate::ui::components::media_grid::MediaGrid;
 use crate::ui::components::details_panel::DetailsPanel;
-
+use crate::database::ai_repository;
 #[component]
 pub fn App() -> Element {
      
     let state = use_context::<AppState>();
-    let mut search_text = use_signal(String::new);
+    /* let mut search_text = use_signal(String::new); */
+    let search_text = use_signal(String::new);
     use crate::models::media::MediaFile;
 
     let selected_media = use_signal(|| None::<MediaFile>);
@@ -186,8 +190,14 @@ pub fn App() -> Element {
         }
     });
 
+    //remove mut
+    let current_analysis =
+        use_signal(|| None::<VisionAnalysis>);
 
-
+        println!(
+    "SIGNAL ADDRESS {:p}",
+    &current_analysis
+);
     let toggle_folder = Callback::new({
 
         let pool =
@@ -222,67 +232,112 @@ pub fn App() -> Element {
     });
     let delete_folder = Callback::new({
 
-    let pool =
-        pool_for_rescan.clone();
-
-    let mut refresh =
-        refresh_counter;
-
-    move |path: String| {
-
         let pool =
-            pool.clone();
+            pool_for_rescan.clone();
 
-        spawn(async move {
+        let mut refresh =
+            refresh_counter;
 
-            println!(
-                "Deleting folder {}",
-                path
-            );
+        move |path: String| {
 
-            match sqlite::remove_folder(
-                &pool,
-                &path,
-            )
-            .await {
+            let pool =
+                pool.clone();
 
-                Ok(_) => {
+            spawn(async move {
 
-                    println!(
-                        "Folder deleted"
-                    );
+                println!(
+                    "Deleting folder {}",
+                    path
+                );
 
-                    let current =
-                        refresh();
+                match sqlite::remove_folder(
+                    &pool,
+                    &path,
+                )
+                .await {
 
-                    refresh.set(
-                        current + 1
-                    );
+                    Ok(_) => {
+
+                        println!(
+                            "Folder deleted"
+                        );
+
+                        let current =
+                            refresh();
+
+                        refresh.set(
+                            current + 1
+                        );
+                    }
+
+                    Err(e) => {
+
+                        eprintln!(
+                            "Delete error: {}",
+                            e
+                        );
+                    }
                 }
+            });
+        }
+    });
 
-                Err(e) => {
-
-                    eprintln!(
-                        "Delete error: {}",
-                        e
-                    );
-                }
-            }
-        });
-    }
-});
 
     let select_media =
         Callback::new({
 
             let mut selected_media =
                 selected_media;
+            //remove mut
+            let current_analysis =
+                current_analysis;
+            println!(
+                "CALLBACK SIGNAL ADDRESS {:p}",
+                &current_analysis
+            );
+            let pool =
+                pool.clone();
 
             move |media: MediaFile| {
 
                 selected_media.set(
-                    Some(media)
+                    Some(media.clone())
                 );
+
+                let pool =
+                    pool.clone();
+                let mut analysis_signal =
+                    current_analysis;
+                spawn(async move {
+
+                    match ai_repository::get_analysis_json(
+                        &pool,
+                        media.id,
+                    )
+                    .await
+                    {
+                        
+                        Ok(result) => {
+                            
+                            analysis_signal.set(
+                                result
+                            );
+                            println!("Analyse injectée dans le signal");
+                        }
+
+                        Err(error) => {
+
+                            eprintln!(
+                                "Erreur analyse IA : {}",
+                                error
+                            );
+
+                            analysis_signal.set(
+                                None
+                            );
+                        }
+                    }
+                });
             }
         });
 
@@ -569,65 +624,24 @@ pub fn App() -> Element {
                 });
             }
         });
-    let pool_for_ai =
-        pool.clone();
+    /* let pool_for_ai =
+        pool.clone(); */
 
-    let ai_analysis = use_resource(move || {
-
-        let pool =
-            pool_for_ai.clone();
-
-        let selected =
-            selected_media();
-
-        let _refresh =
-            refresh_counter();
-
-        async move {
-
-            match selected {
-
-                Some(media) => {
-
-                    match sqlite::get_media_id(
-                        &pool,
-                        &media.path,
-                    )
-                    .await
-                    {
-                        Ok(Some(media_id)) => {
-
-                            sqlite::get_latest_analysis(
-                                &pool,
-                                media_id,
-                                "image_description",
-                            )
-                            .await
-                            .unwrap_or(None)
-                        }
-
-                        _ => None,
-                    }
-                }
-
-                None => None,
-            }
-        }
-    });
+    
     let mut thumb_size =
         use_signal(|| 180);
 
     let pool_for_settings =
         pool.clone();
 
-    let pool_for_sort_settings =
-        pool.clone();
+    /* let pool_for_sort_settings =
+        pool.clone(); */
 
-    let pool_for_favorites_settings =
-        pool.clone();
+    /* let pool_for_favorites_settings =
+        pool.clone(); */
 
-    let pool_for_thumbnail_settings =
-        pool.clone();
+    /* let pool_for_thumbnail_settings =
+        pool.clone(); */
 
     use_resource(move || {
 
@@ -683,12 +697,12 @@ pub fn App() -> Element {
     let pool_for_thumbnail_settings =
         pool.clone();
 
-    let current_analysis =
+    /* let current_analysis =
         ai_analysis
             .read_unchecked()
             .as_ref()
             .cloned()
-            .unwrap_or(None);
+            .unwrap_or(None); */
 
     let change_sort =
         Callback::new({
@@ -791,16 +805,17 @@ pub fn App() -> Element {
                 });
             }
         });
-    let thumb_css = format!(
+    /* let thumb_css = format!(
         ":root {{
             --thumb-size: {}px;
         }}",
         thumb_size()
-    );
-    let mut sidebar_width =
+    ); */
+    //remove mut
+    let sidebar_width =
         use_signal(|| 220);
-
-    let mut details_width =
+    //remove mut
+    let details_width =
         use_signal(|| 300);
 
     let change_sidebar_width =
@@ -826,8 +841,8 @@ pub fn App() -> Element {
                 details_width.set(value);
             }
         });
-
-    let mut view_mode =
+    //remove mut
+    let view_mode =
         use_signal(|| "grid".to_string());
 
     let change_view_mode =
@@ -841,7 +856,126 @@ pub fn App() -> Element {
                 view_mode.set(value);
             }
         });
+    /* let mut current_analysis =
+        use_signal(|| None::<VisionAnalysis>); */
+    //remove mut
+    let ai_loading =
+        use_signal(|| false);
 
+    let analyze_current_media =
+        Callback::new({
+
+            let pool =
+                pool.clone();
+
+            let selected_media =
+                selected_media;
+
+            let mut current_analysis =
+                current_analysis;
+
+            let mut ai_loading =
+                ai_loading;
+
+            move |_| {
+
+                let Some(media) =
+                    selected_media()
+                else {
+                    return;
+                };
+
+                ai_loading.set(true);
+
+                let pool =
+                    pool.clone();
+
+                spawn(async move {
+
+                    match AnalysisService::analyze_or_load(
+                        &pool,
+                        media.id,
+                        &media.path,
+                    )
+                    .await {
+
+                        Ok(result) => {
+
+                            current_analysis.set(
+                                Some(result)
+                            );
+                        }
+
+                        Err(error) => {
+
+                            eprintln!(
+                                "Erreur IA: {}",
+                                error
+                            );
+                        }
+                    }
+
+                    ai_loading.set(false);
+                });
+            }
+        });
+let analyze_folder =
+        Callback::new({
+
+            let pool =
+                pool.clone();
+
+            move |folder_path: String| {
+
+                let pool =
+                    pool.clone();
+
+                spawn(async move {
+
+                    println!(
+                        "Analyse IA dossier : {}",
+                        folder_path
+                    );
+
+                    let media_list =
+                        sqlite::get_visible_media(
+                            &pool
+                        )
+                        .await
+                        .unwrap_or_default();
+
+                    for media in media_list {
+
+                        if !media.path.starts_with(
+                            &folder_path
+                        ) {
+                            continue;
+                        }
+
+                        if media.has_ai_analysis {
+                            continue;
+                        }
+
+                        println!(
+                            "Analyse {}",
+                            media.filename
+                        );
+
+                        let _ =
+                            AnalysisService::analyze_or_load(
+                                &pool,
+                                media.id,
+                                &media.path,
+                            )
+                            .await;
+                    }
+
+                    println!(
+                        "Analyse terminée"
+                    );
+                });
+            }
+        });
     rsx! {
 
        document::Style {
@@ -887,7 +1021,20 @@ pub fn App() -> Element {
                 // Both buttons
                 div {
                     class: "toolbar-actions",
-                    
+                    button {
+
+                        class: "toolbar-button",
+
+                        onclick: move |_| {
+
+                            spawn(async {
+
+                                test_lmstudio().await;
+                            });
+                        },
+
+                        "🧪 Test IA"
+                    }
                     button {
                         onclick: {
 
@@ -1034,6 +1181,9 @@ pub fn App() -> Element {
 
                         on_delete:
                             delete_folder,
+
+                        on_analyze:
+                            analyze_folder,
                     }
 
                 }
@@ -1194,13 +1344,14 @@ pub fn App() -> Element {
                     }
                 }
             }
-                                        
+
+   
                                     
             // RIGHT PANEL
             // Panneau de détails
             DetailsPanel {
 
-                    media:
+                media:
                     selected_media(),
 
                 media_tags:
@@ -1220,6 +1371,16 @@ pub fn App() -> Element {
 
                 on_remove_tag:
                     remove_tag,
+
+                ai_analysis:
+                    current_analysis(),
+
+                ai_loading:
+                    ai_loading(),
+
+                on_analyze:
+                    analyze_current_media,
+
             }
                                         
 
