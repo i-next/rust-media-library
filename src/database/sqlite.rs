@@ -351,18 +351,23 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
             m.height,
             m.duration,
             m.favorite,
-            m.id
-        EXISTS (
+            m.id,
+
+            EXISTS (
                 SELECT 1
                 FROM ai_analysis ai
                 WHERE ai.media_id = m.id
             ) AS has_ai_analysis
+
         FROM media m
+
         JOIN media_filename_search s
             ON s.path = m.path
+
         WHERE media_filename_search MATCH ?
+
         ORDER BY m.filename
-        "#,
+        "#
     )
     .bind(query)
     .fetch_all(pool)
@@ -413,7 +418,7 @@ pub async fn debug_sqlite_version(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
-pub async fn debug_media_search_count(pool: &SqlitePool) -> Result<()> {
+/* pub async fn debug_media_search_count(pool: &SqlitePool) -> Result<()> {
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM media_search")
         .fetch_one(pool)
         .await?;
@@ -421,7 +426,7 @@ pub async fn debug_media_search_count(pool: &SqlitePool) -> Result<()> {
     println!("FTS5 count = {}", count);
 
     Ok(())
-}
+} */
 pub async fn debug_fts_search(pool: &SqlitePool) -> Result<()> {
     let rows: Vec<String> = sqlx::query_scalar(
         r#"
@@ -652,49 +657,7 @@ pub async fn get_media_tags(
             .collect()
     )
 }
-/* pub async fn delete_tag(
-    pool: &SqlitePool,
-    tag_id: i64,
-) -> Result<()> {
 
-    sqlx::query(
-        "DELETE FROM tags WHERE id = ?"
-    )
-    .bind(tag_id)
-    .execute(pool)
-    .await?;
-
-    Ok(())
-} */
-
-/* pub async fn media_has_tag(
-    pool: &SqlitePool,
-    media_path: &str,
-    search: &str,
-) -> Result<bool> {
-
-    let count: i64 =
-        sqlx::query_scalar(
-            r#"
-            SELECT COUNT(*)
-            FROM tags t
-            JOIN media_tags mt
-                ON mt.tag_id = t.id
-            JOIN media m
-                ON m.id = mt.media_id
-            WHERE
-                m.path = ?
-                AND LOWER(t.name)
-                    LIKE LOWER(?)
-            "#
-        )
-        .bind(media_path)
-        .bind(format!("%{}%", search))
-        .fetch_one(pool)
-        .await?;
-
-    Ok(count > 0)
-} */
 pub async fn search_media_paths_by_tag(
     pool: &SqlitePool,
     search: &str,
@@ -840,7 +803,7 @@ pub async fn save_ai_analysis(
 
     Ok(())
 }
-pub async fn get_latest_analysis(
+/* pub async fn get_latest_analysis(
     pool: &SqlitePool,
 
     media_id: i64,
@@ -865,7 +828,7 @@ pub async fn get_latest_analysis(
         .await?;
 
     Ok(result)
-}
+} */
 pub async fn get_media_id(
     pool: &SqlitePool,
     path: &str,

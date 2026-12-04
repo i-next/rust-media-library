@@ -62,16 +62,16 @@ pub fn DetailsPanel(
     let mut selected_tag =
         use_signal(String::new);
     //remove mut
-    let ai_result =
+    let _ai_result =
         use_signal(|| None::<VisionAnalysis>);
     //remove mut
-    let ai_analysis =
+    let _ai_analysis =
     use_signal(|| None::<VisionAnalysis>);
     //remove mut
-    let ai_loading =
+    let _ai_loading =
         use_signal(|| false);
     //remove mut
-    let ai_error =
+    let _ai_error =
         use_signal(|| None::<String>);
 println!(
     "DetailsPanel ai_analysis = {:?}",

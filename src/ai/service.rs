@@ -22,7 +22,7 @@ impl LmStudioService {
         "http://127.0.0.1:1234/v1/chat/completions";
 
     const MODEL_NAME: &'static str =
-        "qwen2.5-vl-3b-instruct";
+        "qwen3-vl-4b-instruct";
 
     pub async fn analyze_image(
         image_path: &str,

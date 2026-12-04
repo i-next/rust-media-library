@@ -1255,7 +1255,7 @@ let analyze_folder =
                     div {
 
                         class: "toolbar-row",
-                        span { "Trier par :" }
+                        
                         Toolbar {
 
                             sort_mode:

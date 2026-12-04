@@ -47,9 +47,9 @@ fn main() {
     rt.block_on(async {
         database::sqlite::debug_sqlite_version(&pool).await.unwrap();
         database::sqlite::debug_tables(&pool).await.unwrap();
-        database::sqlite::debug_media_search_count(&pool)
+/*         database::sqlite::debug_media_search_count(&pool)
             .await
-            .unwrap();
+            .unwrap(); */
         database::sqlite::debug_fts_search(&pool).await.unwrap();
         database::sqlite::debug_media_search_schema(&pool)
             .await

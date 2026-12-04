@@ -19,7 +19,7 @@ impl AnalysisService {
     ) -> Result<VisionAnalysis> {
 
         let model_name =
-            "qwen2.5-vl-3b-instruct";
+            "qwen3-vl-4b-instruct";
 
         let analysis_type =
             "image_analysis";

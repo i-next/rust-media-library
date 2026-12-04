@@ -15,7 +15,7 @@ const LM_STUDIO_API: &str =
     "http://127.0.0.1:1234/v1/chat/completions";
 
 const MODEL_NAME: &str =
-    "qwen2.5-vl";
+    "qwen3-vl-4b-instruct";
 
 #[derive(Serialize)]
 struct ChatRequest {
@@ -358,7 +358,7 @@ pub async fn analyze_and_store(
 
         media_id,
 
-        "qwen2.5-vl",
+        "qwen3-vl-4b-instruct",
 
         "image_description",
 
