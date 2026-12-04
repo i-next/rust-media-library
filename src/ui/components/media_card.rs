@@ -1,0 +1,131 @@
+use dioxus::prelude::*;
+use crate::models::media::MediaFile;
+
+#[derive(Props, Clone, PartialEq)]
+pub struct MediaCardProps {
+
+    pub media: MediaFile,
+
+    pub selected: bool,
+
+    pub on_select: Callback<MediaFile>,
+}
+
+#[component]
+pub fn MediaCard(
+    props: MediaCardProps,
+) -> Element {
+
+    let media =
+        props.media.clone();
+
+    rsx! {
+
+        div {
+
+            key: "{media.path}",
+
+            class: if props.selected {
+                "media-card media-card-selected"
+            } else {
+                "media-card"
+            },
+
+            onclick: {
+
+                let callback =
+                    props.on_select.clone();
+
+                let media =
+                    media.clone();
+
+                move |_| {
+
+                    callback.call(
+                        media.clone()
+                    );
+                }
+            },
+
+            ondoubleclick: {
+
+                let path =
+                    media.path.clone();
+
+                move |_| {
+
+                    let _ =
+                        open::that(
+                            path.clone()
+                        );
+                }
+            },
+            class: "media-card-thumbnail",
+            if media.has_ai_analysis {
+
+                div {
+
+                    class: "media-card-ai",
+
+                    "🤖"
+                }
+            }
+
+            if media.favorite {
+
+                div {
+
+                    class: "media-card-favorite",
+
+                    "⭐"
+                }
+            }
+
+            if let Some(data_uri) =
+                &media.thumbnail_data
+            {
+
+                img {
+
+                    src: "{data_uri}",
+
+                    class: "media-card-image",
+                }
+
+            } else {
+
+                div {
+
+                    class: "media-card-image-placeholder",
+
+                    if media.media_type
+                        == "image"
+                    {
+                        "🖼️"
+                    } else {
+                        "🎬"
+                    }
+                }
+            }
+
+            div {
+
+                class: "media-card-body",
+
+                div {
+
+                    class: "media-card-title",
+
+                    "{media.filename}"
+                }
+
+                div {
+
+                    class: "media-card-extension",
+
+                    "{media.extension}"
+                }
+            }
+        }
+    }
+}
