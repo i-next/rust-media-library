@@ -418,15 +418,101 @@ pub async fn debug_sqlite_version(pool: &SqlitePool) -> Result<()> {
     Ok(())
 }
 
-/* pub async fn debug_media_search_count(pool: &SqlitePool) -> Result<()> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM media_search")
-        .fetch_one(pool)
+pub async fn apply_ai_tags(
+    pool: &SqlitePool,
+    media_path: &str,
+    tags: &[String],
+) -> Result<()> {
+
+    let media_id =
+        get_media_id(
+            pool,
+            media_path,
+        )
+        .await?
+        .ok_or_else(|| {
+            anyhow::anyhow!(
+                "Media introuvable"
+            )
+        })?;
+
+    for tag_name in tags {
+
+        let tag =
+            normalize_tag(
+                tag_name
+            );
+
+        //
+        // Création du tag si absent
+        //
+        sqlx::query(
+            r#"
+            INSERT OR IGNORE
+            INTO tags(name)
+            VALUES(?)
+            "#
+        )
+        .bind(&tag)
+        .execute(pool)
         .await?;
 
-    println!("FTS5 count = {}", count);
+        //
+        // Récupération de son id
+        //
+        let tag_id: i64 =
+            sqlx::query_scalar(
+                r#"
+                SELECT id
+                FROM tags
+                WHERE name = ?
+                "#
+            )
+            .bind(&tag)
+            .fetch_one(pool)
+            .await?;
+
+        //
+        // Association media/tag
+        //
+        sqlx::query(
+            r#"
+            INSERT OR IGNORE
+            INTO media_tags(
+                media_id,
+                tag_id
+            )
+            VALUES (?, ?)
+            "#
+        )
+        .bind(media_id)
+        .bind(tag_id)
+        .execute(pool)
+        .await?;
+    }
 
     Ok(())
-} */
+}
+
+pub async fn clear_ai_tags(
+    pool: &SqlitePool,
+    media_id: i64,
+) -> Result<()> {
+
+    sqlx::query(
+        r#"
+        DELETE
+        FROM media_tags
+        WHERE media_id = ?
+        "#
+    )
+    .bind(media_id)
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
 pub async fn debug_fts_search(pool: &SqlitePool) -> Result<()> {
     let rows: Vec<String> = sqlx::query_scalar(
         r#"
@@ -848,7 +934,7 @@ pub async fn get_media_id(
 
     Ok(id)
 }
-pub async fn apply_ai_tags(
+/* pub async fn apply_ai_tags(
     pool: &SqlitePool,
     media_path: &str,
     tags: &[String],
@@ -887,7 +973,7 @@ for tag in tags {
 }
 
     Ok(())
-}
+} */
 pub async fn get_setting(
     pool: &SqlitePool,
     key: &str,

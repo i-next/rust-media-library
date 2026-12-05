@@ -140,7 +140,7 @@ pub async fn save_analysis(
     Ok(())
 }
 
-/* pub async fn delete_analysis_for_media(
+pub async fn delete_analysis(
     pool: &SqlitePool,
     media_id: i64,
 ) -> Result<()> {
@@ -156,7 +156,7 @@ pub async fn save_analysis(
     .await?;
 
     Ok(())
-} */
+}
 
 pub async fn get_analysis_json(
     pool: &SqlitePool,
@@ -196,3 +196,5 @@ pub async fn get_analysis_json(
 
     Ok(Some(analysis))
 }
+
+

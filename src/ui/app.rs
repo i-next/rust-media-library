@@ -878,13 +878,16 @@ pub fn App() -> Element {
                 ai_loading;
 
             move |_| {
-
+                println!("🟢 Bouton Analyser cliqué");
                 let Some(media) =
                     selected_media()
                 else {
                     return;
                 };
-
+                println!(
+                    "🟢 Réanalyse de {}",
+                    media.filename
+                );
                 ai_loading.set(true);
 
                 let pool =
@@ -892,10 +895,11 @@ pub fn App() -> Element {
 
                 spawn(async move {
 
-                    match AnalysisService::analyze_or_load(
+                    match AnalysisService::reanalyze(
                         &pool,
                         media.id,
                         &media.path,
+                        &media.media_type
                     )
                     .await {
 
@@ -962,10 +966,11 @@ let analyze_folder =
                         );
 
                         let _ =
-                            AnalysisService::analyze_or_load(
+                            AnalysisService::reanalyze(
                                 &pool,
                                 media.id,
                                 &media.path,
+                                &media.media_type,
                             )
                             .await;
                     }

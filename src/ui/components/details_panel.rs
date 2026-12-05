@@ -73,10 +73,6 @@ pub fn DetailsPanel(
     //remove mut
     let _ai_error =
         use_signal(|| None::<String>);
-println!(
-    "DetailsPanel ai_analysis = {:?}",
-    props.ai_analysis
-);
     
     rsx! {
         
@@ -364,7 +360,7 @@ println!(
                     if props.ai_loading {
                         "⏳ Analyse en cours..."
                     } else {
-                        "🤖 Analyser"
+                        "🤖 Analyser IA"
                     }
                 }
 
@@ -397,10 +393,7 @@ println!(
         if let Some(analysis) =
                     &props.ai_analysis
                 {
-                     /* println!(
-                        "DETAILS PANEL IA = {:?}",
-                        analysis
-                    ); */
+                     
                     h3 {
 
                         class:
@@ -437,6 +430,19 @@ println!(
                         {
                             p {
                                 {format!("Catégorie : {}", category)}
+                            }
+                        }
+
+                        if analysis.black_and_white {
+
+                            p {
+                                "⚫ Image noir et blanc"
+                            }
+
+                        } else {
+
+                            p {
+                                "🎨 Image couleur"
                             }
                         }
 

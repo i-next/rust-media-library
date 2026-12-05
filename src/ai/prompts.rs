@@ -1,7 +1,7 @@
 pub const IMAGE_ANALYSIS_PROMPT: &str = r#"
-Analyse cette image en détail.
+Analyse l'image en détail.
 
-Retourne uniquement un JSON en français:
+Retourne uniquement un JSON valide.
 
 {
   "description": "...",
@@ -10,9 +10,22 @@ Retourne uniquement un JSON en français:
     "..."
   ],
   "category": "...",
+  "black_and_white": true
 }
 
-Pas de markdown.
-Pas d'explication.
-JSON uniquement.
+Description :
+- français
+- une phrase concise
+
+Tags :
+- français
+- maximum 7 tags
+- minuscules
+- sans doublons
+
+black_and_white :
+- true si l'image est uniquement en noir et blanc ou niveaux de gris
+- false si l'image est en couleurs
+
+Ne retourne aucun texte hors JSON.
 "#;

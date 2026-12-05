@@ -5,6 +5,7 @@ use sqlx::SqlitePool;
 use crate::ai::models::VisionAnalysis;
 use crate::ai::prompts::IMAGE_ANALYSIS_PROMPT;
 use crate::ai::service::LmStudioService;
+use crate::database::sqlite;
 
 use crate::database::ai_repository;
 
@@ -125,6 +126,62 @@ impl AnalysisService {
         //
         // 4 - Retourner le résultat
         //
+        Ok(analysis)
+    }
+
+    pub async fn reanalyze(
+        pool: &SqlitePool,
+        media_id: i64,
+        media_path: &str,
+        media_type: &str,
+    ) -> Result<VisionAnalysis> {
+
+        ai_repository::delete_analysis(
+            pool,
+            media_id,
+        )
+        .await?;
+
+        let analysis =
+            if media_type == "video" {
+
+                LmStudioService::analyze_video(
+                    media_path
+                )
+                .await?
+
+            } else {
+
+                LmStudioService::analyze_image(
+                    media_path
+                )
+                .await?
+            };
+
+        sqlite::clear_ai_tags(
+            pool,
+            media_id,
+        )
+        .await?;
+
+        sqlite::apply_ai_tags(
+            pool,
+            media_path,
+            &analysis.tags,
+        )
+        .await?;
+
+        ai_repository::save_analysis(
+            pool,
+            media_id,
+            "qwen3-vl-4b-instruct",
+            "image_description",
+            "",
+            &analysis,
+            0,
+        )
+        .await?;
+
         Ok(analysis)
     }
 }

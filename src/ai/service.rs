@@ -202,6 +202,9 @@ impl LmStudioService {
 
                 confidence:
                     None,
+                
+                black_and_white:
+                    false,
             }
         )
     }

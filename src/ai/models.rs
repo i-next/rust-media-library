@@ -20,4 +20,7 @@ pub struct VisionAnalysis {
 
     #[serde(default)]
     pub confidence: Option<f32>,
+
+    #[serde(default)]
+    pub black_and_white: bool,
 }

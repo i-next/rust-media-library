@@ -49,6 +49,8 @@ struct AssistantMessage {
 pub struct AiAnalysisResult {
     pub description: String,
     pub tags: Vec<String>,
+    #[serde(default)]
+    pub black_and_white: bool,
 }
 
 impl AiAnalysisResult {
@@ -264,6 +266,7 @@ pub async fn analyze_video(
                 ),
 
             tags: all_tags,
+            black_and_white: false,
         }
     )
 }
@@ -297,6 +300,7 @@ pub async fn analyze_media(
                     tags: vec![
                         "unknown".to_string(),
                     ],
+                    black_and_white: false,
                 }
             )
         }
