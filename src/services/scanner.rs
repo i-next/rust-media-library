@@ -85,7 +85,6 @@ fn create_media(path: &Path) -> Option<MediaFile> {
         media_type: media_type.to_string(),
 
         thumbnail_path: None,
-        thumbnail_data: None,
 
         file_size,
         width,
@@ -94,6 +93,7 @@ fn create_media(path: &Path) -> Option<MediaFile> {
         duration,
         favorite: false,
         has_ai_analysis: false,
+        category_name: None,
     })
 }
 fn get_video_duration(path: &Path) -> Option<f64> {

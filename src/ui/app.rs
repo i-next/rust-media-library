@@ -5,7 +5,6 @@ use crate::{app_state::AppState, database::sqlite};
 use crate::ai::models::VisionAnalysis;
 use crate::ai::analysis_service::AnalysisService;
 use crate::ui::styles::APP_CSS;
-use crate::ai::test::test_lmstudio;
 use crate::ui::components::statistics_panel::StatisticsPanel;
 use crate::ui::components::folders_panel::{
     FolderViewModel,
@@ -19,11 +18,11 @@ use crate::ui::components::tags_panel::{
 use crate::ui::components::media_grid::MediaGrid;
 use crate::ui::components::details_panel::DetailsPanel;
 use crate::database::ai_repository;
+use crate::ui::components::toolbar::CategoryViewModel;
 #[component]
 pub fn App() -> Element {
      
     let state = use_context::<AppState>();
-    /* let mut search_text = use_signal(String::new); */
     let search_text = use_signal(String::new);
     use crate::models::media::MediaFile;
 
@@ -151,8 +150,33 @@ pub fn App() -> Element {
     } else {
         Vec::new()
     };
+    let selected_categories =
+            use_signal(Vec::<String>::new);
+    let medias_filtered =
+        medias_sorted
+            .clone()
+            .into_iter()
+            .filter(|media| {
 
+                let categories =
+                    selected_categories();
 
+                if categories.is_empty() {
+                    return true;
+                }
+
+                media.category_name
+                    .as_ref()
+                    .map(|category| {
+
+                        categories.contains(
+                            category
+                        )
+
+                    })
+                    .unwrap_or(false)
+            })
+            .collect::<Vec<_>>();
     let pool_for_tag_panel =
         pool.clone();
 
@@ -190,14 +214,10 @@ pub fn App() -> Element {
         }
     });
 
-    //remove mut
+
     let current_analysis =
         use_signal(|| None::<VisionAnalysis>);
 
-        println!(
-    "SIGNAL ADDRESS {:p}",
-    &current_analysis
-);
     let toggle_folder = Callback::new({
 
         let pool =
@@ -282,19 +302,36 @@ pub fn App() -> Element {
         }
     });
 
+    let categories_resource =
+        use_resource({
+
+            let pool = pool.clone();
+
+            move || {
+
+                let pool =
+                    pool.clone();
+
+                async move {
+
+                    sqlite::get_category_counts(
+                        &pool
+                    )
+                    .await
+                    .unwrap_or_default()
+                }
+            }
+        });
 
     let select_media =
         Callback::new({
 
             let mut selected_media =
                 selected_media;
-            //remove mut
+
             let current_analysis =
                 current_analysis;
-            println!(
-                "CALLBACK SIGNAL ADDRESS {:p}",
-                &current_analysis
-            );
+            
             let pool =
                 pool.clone();
 
@@ -366,7 +403,9 @@ pub fn App() -> Element {
                 selected_tag.set(None);
             }
         });
+
     
+
     let pool_for_media_tags =
         pool.clone();
 
@@ -624,8 +663,7 @@ pub fn App() -> Element {
                 });
             }
         });
-    /* let pool_for_ai =
-        pool.clone(); */
+    
 
     
     let mut thumb_size =
@@ -634,16 +672,9 @@ pub fn App() -> Element {
     let pool_for_settings =
         pool.clone();
 
-    /* let pool_for_sort_settings =
-        pool.clone(); */
+    
 
-    /* let pool_for_favorites_settings =
-        pool.clone(); */
-
-    /* let pool_for_thumbnail_settings =
-        pool.clone(); */
-
-    use_resource(move || {
+    /* use_resource(move || {
 
         let pool =
             pool_for_settings.clone();
@@ -686,7 +717,7 @@ pub fn App() -> Element {
                 }
             }
         }
-    });
+    }); */
 
     let pool_for_sort_settings =
         pool.clone();
@@ -697,12 +728,7 @@ pub fn App() -> Element {
     let pool_for_thumbnail_settings =
         pool.clone();
 
-    /* let current_analysis =
-        ai_analysis
-            .read_unchecked()
-            .as_ref()
-            .cloned()
-            .unwrap_or(None); */
+    
 
     let change_sort =
         Callback::new({
@@ -805,16 +831,11 @@ pub fn App() -> Element {
                 });
             }
         });
-    /* let thumb_css = format!(
-        ":root {{
-            --thumb-size: {}px;
-        }}",
-        thumb_size()
-    ); */
-    //remove mut
+    
+    
     let sidebar_width =
         use_signal(|| 220);
-    //remove mut
+    
     let details_width =
         use_signal(|| 300);
 
@@ -841,7 +862,7 @@ pub fn App() -> Element {
                 details_width.set(value);
             }
         });
-    //remove mut
+    
     let view_mode =
         use_signal(|| "grid".to_string());
 
@@ -856,9 +877,7 @@ pub fn App() -> Element {
                 view_mode.set(value);
             }
         });
-    /* let mut current_analysis =
-        use_signal(|| None::<VisionAnalysis>); */
-    //remove mut
+
     let ai_loading =
         use_signal(|| false);
 
@@ -923,7 +942,7 @@ pub fn App() -> Element {
                 });
             }
         });
-let analyze_folder =
+    let analyze_folder =
         Callback::new({
 
             let pool =
@@ -981,6 +1000,80 @@ let analyze_folder =
                 });
             }
         });
+
+
+
+    let categories = use_resource({
+
+        let pool = pool.clone();
+
+        move || {
+
+            let pool = pool.clone();
+
+            async move {
+
+                sqlite::get_category_counts(
+                    &pool
+                )
+                .await
+                .unwrap_or_default()
+            }
+        }
+    });
+
+    let toggle_category =
+        Callback::new({
+
+            let mut selected_categories =
+                selected_categories;
+
+            move |(category, checked): (String,bool)| {
+
+                let mut current =
+                    selected_categories();
+
+                if checked {
+
+                    if !current.contains(
+                        &category
+                    ) {
+
+                        current.push(
+                            category
+                        );
+                    }
+
+                } else {
+
+                    current.retain(
+                        |c| c != &category
+                    );
+                }
+
+                selected_categories
+                    .set(current);
+            }
+        });
+
+    let categories =
+        categories_resource
+            .read_unchecked()
+            .as_ref()
+            .cloned()
+            .unwrap_or_default();
+
+    let category_view_models =
+        categories
+            .into_iter()
+            .map(|c| CategoryViewModel {
+
+                name: c.name,
+
+                count: c.count,
+            })
+            .collect::<Vec<_>>();
+
     rsx! {
 
        document::Style {
@@ -1027,20 +1120,7 @@ let analyze_folder =
                 div {
                     class: "toolbar-actions",
                     button {
-
                         class: "toolbar-button",
-
-                        onclick: move |_| {
-
-                            spawn(async {
-
-                                test_lmstudio().await;
-                            });
-                        },
-
-                        "🧪 Test IA"
-                    }
-                    button {
                         onclick: {
 
                             let pool = pool_for_rescan.clone();
@@ -1104,7 +1184,7 @@ let analyze_folder =
                             }
                         },
 
-                        "📁 Ajouter un dossier"
+                        "📁 Ajouter "
                     }
 
                     button {
@@ -1156,11 +1236,11 @@ let analyze_folder =
                             }
                         },
 
-                        "🔄 Rescanner"
+                        "🔄"
                     }
                 }
 
-                                // Folders monitored                            
+                // Folders monitored                            
                 if let Some(folder_list)
                     = &*folders.read_unchecked()
                 {
@@ -1304,6 +1384,15 @@ let analyze_folder =
 
                             on_view_mode_change:
                                 change_view_mode,
+
+                            categories:
+                                category_view_models,
+
+                            selected_categories:
+                                selected_categories(),
+
+                            on_category_toggle:
+                                toggle_category,
                         }
                         
                     
@@ -1318,7 +1407,7 @@ let analyze_folder =
                     MediaGrid {
 
                         medias:
-                            medias_sorted.clone(),
+                            medias_filtered.clone(),
 
                         tagged_paths:
                             tagged_paths.clone(),
@@ -1340,6 +1429,7 @@ let analyze_folder =
 
                         view_mode:
                             view_mode(),
+
                     }
 
                 } else {

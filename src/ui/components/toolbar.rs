@@ -1,32 +1,51 @@
 use dioxus::prelude::*;
 
+#[derive(Debug, Clone, PartialEq)]
+pub struct CategoryViewModel {
+
+    pub name: String,
+
+    pub count: i64,
+}
+
 #[derive(Props, Clone, PartialEq)]
 pub struct ToolbarProps {
+
     pub sort_mode: String,
+
     pub search_text: String,
+
     pub show_favorites: bool,
 
-    pub on_sort_change: Callback<String>,
-    pub on_search_change: Callback<String>,
-    pub on_favorites_toggle: Callback<()>,
     pub thumbnail_size: i32,
 
-    pub on_thumbnail_size_change:
-        Callback<i32>,
-
     pub sidebar_width: i32,
+
     pub details_width: i32,
 
-    pub on_sidebar_width_change:
-        Callback<i32>,
-
-    pub on_details_width_change:
-        Callback<i32>,
     pub view_mode: String,
 
-    pub on_view_mode_change:
-        Callback<String>,
-    }
+    pub on_sort_change: Callback<String>,
+
+    pub on_search_change: Callback<String>,
+
+    pub on_favorites_toggle: Callback<()>,
+
+    pub on_thumbnail_size_change: Callback<i32>,
+
+    pub on_sidebar_width_change: Callback<i32>,
+
+    pub on_details_width_change: Callback<i32>,
+
+    pub on_view_mode_change: Callback<String>,
+
+    pub categories: Vec<CategoryViewModel>,
+
+    pub selected_categories: Vec<String>,
+
+    pub on_category_toggle:
+        Callback<(String,bool)>,
+}
 #[component]
 pub fn Toolbar(
     props: ToolbarProps,
@@ -146,6 +165,55 @@ pub fn Toolbar(
                             );
                         }
                     },
+                }
+            }
+
+            details {
+
+                class: "toolbar-categories",
+
+                summary {
+
+                    "🤖 Catégories"
+                }
+
+                for category in &props.categories {
+
+                    label {
+
+                        class: "category-filter",
+
+                        input {
+
+                            r#type: "checkbox",
+
+                            checked:
+                                props.selected_categories
+                                    .contains(
+                                        &category.name
+                                    ),
+
+                            onchange: {
+
+                                let callback =
+                                    props.on_category_toggle
+                                        .clone();
+
+                                let name =
+                                    category.name.clone();
+
+                                move |event: Event<FormData>| {
+
+                                    callback.call((
+                                        name.clone(),
+                                        event.checked()
+                                    ));
+                                }
+                            }
+                        }
+
+                        "{category.name} ({category.count})"
+                    }
                 }
             }
             select {

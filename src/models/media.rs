@@ -6,7 +6,6 @@ pub struct MediaFile {
     pub media_type: String,
 
     pub thumbnail_path: Option<String>,
-    pub thumbnail_data: Option<String>,
 
     pub file_size: Option<u64>,
     pub width: Option<u32>,
@@ -18,5 +17,7 @@ pub struct MediaFile {
     pub id: i64,
 
     pub has_ai_analysis: bool,
+
+    pub category_name: Option<String>,
 
 }

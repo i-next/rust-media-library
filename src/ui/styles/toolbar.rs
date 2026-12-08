@@ -105,6 +105,23 @@ pub const TOOLBAR_CSS: &str = r#"
     background: #353535;
 }
 
+
+.toolbar-categories {
+
+    min-width: 220px;
+}
+
+.category-filter {
+
+    display: flex;
+
+    align-items: center;
+
+    gap: 8px;
+
+    padding: 4px 8px;
+}
+
 @media (min-width: 3000px) {
 
     .toolbar {

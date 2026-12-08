@@ -44,7 +44,7 @@ pub async fn init_database() -> Result<SqlitePool> {
 }
 pub async fn insert_media(pool: &SqlitePool, media: &MediaFile) -> Result<()> {
     
-    sqlx::query(
+    let result = sqlx::query(
         r#"
         INSERT OR IGNORE INTO media (
             path,
@@ -71,42 +71,13 @@ pub async fn insert_media(pool: &SqlitePool, media: &MediaFile) -> Result<()> {
     .bind(media.favorite)
     .execute(pool)
     .await?;
-    sqlx::query(
-        r#"
-        INSERT OR IGNORE INTO media_filename_search (
-            path,
-            filename,
-            extension,
-            media_type
-        )
-        VALUES (?, ?, ?, ?)
-        "#,
-    )
-    .bind(&media.path)
-    .bind(&media.filename)
-    .bind(&media.extension)
-    .bind(&media.media_type)
-    .execute(pool)
-    .await?;
-    sqlx::query(
-        r#"
-        INSERT OR IGNORE INTO media_filename_search (
-            path,
-            filename,
-            extension,
-            media_type
-        )
-        VALUES (?, ?, ?, ?)
-        "#,
-    )
-    .bind(&media.path)
-    .bind(&media.filename)
-    .bind(&media.extension)
-    .bind(&media.media_type)
-    .execute(pool)
-    .await?;
     Ok(())
 }
+
+
+
+
+
 pub async fn media_count(pool: &SqlitePool) -> Result<i64> {
     let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM media")
         .fetch_one(pool)
@@ -201,35 +172,94 @@ pub async fn get_folders(pool: &SqlitePool) -> Result<Vec<WatchedFolder>> {
         })
         .collect())
 }
-pub async fn remove_folder(pool: &SqlitePool, path: &str) -> Result<()> {
+pub async fn remove_folder(
+    pool: &SqlitePool,
+    path: &str,
+) -> Result<()> {
+
+    let mut tx =
+        pool.begin().await?;
+
     sqlx::query(
         r#"
         DELETE FROM folders
         WHERE path = ?
-        "#,
+        "#
     )
     .bind(path)
+    .execute(&mut *tx)
+    .await?;
+
+    sqlx::query(
+        r#"
+        DELETE FROM media
+        WHERE path LIKE ?
+        "#
+    )
+    .bind(format!("{path}%"))
+    .execute(&mut *tx)
+    .await?;
+
+    tx.commit().await?;
+
+    rebuild_filename_search(pool)
+        .await?;
+
+    Ok(())
+}
+
+pub async fn rebuild_filename_search(
+    pool: &SqlitePool,
+) -> Result<()> {
+
+    sqlx::query(
+        "DELETE FROM media_filename_search"
+    )
+    .execute(pool)
+    .await?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO media_filename_search (
+            path,
+            filename,
+            extension,
+            media_type
+        )
+        SELECT
+            path,
+            filename,
+            extension,
+            media_type
+        FROM media
+        "#
+    )
     .execute(pool)
     .await?;
 
     Ok(())
 }
-pub async fn get_visible_media(pool: &SqlitePool) -> Result<Vec<MediaFile>> {
+
+pub async fn get_visible_media(
+    pool: &SqlitePool,
+) -> Result<Vec<MediaFile>> {
+
     let rows = sqlx::query_as::<
         _,
         (
-            String,
-            String,
-            String,
-            String,
-            Option<String>,
-            Option<i64>,
-            Option<i64>,
-            Option<i64>,
-            Option<f64>,
-            i64,
-            i64,
-            i64,
+            String,          // path
+            String,          // filename
+            String,          // extension
+            String,          // media_type
+            Option<String>,  // thumbnail_path
+            Option<i64>,     // file_size
+            Option<i64>,     // width
+            Option<i64>,     // height
+            Option<f64>,     // duration
+            i64,             // favorite
+            i64,             // id
+            i64,             // has_ai_analysis
+            Option<String>,  // category_name
         ),
     >(
         r#"
@@ -250,9 +280,17 @@ pub async fn get_visible_media(pool: &SqlitePool) -> Result<Vec<MediaFile>> {
                 SELECT 1
                 FROM ai_analysis ai
                 WHERE ai.media_id = m.id
-            ) AS has_ai_analysis
+            ) AS has_ai_analysis,
+
+            c.name AS category_name
 
         FROM media m
+
+        LEFT JOIN media_categories mc
+            ON mc.media_id = m.id
+
+        LEFT JOIN categories c
+            ON c.id = mc.category_id
 
         WHERE EXISTS (
             SELECT 1
@@ -268,43 +306,58 @@ pub async fn get_visible_media(pool: &SqlitePool) -> Result<Vec<MediaFile>> {
     .fetch_all(pool)
     .await?;
 
-    let current_dir = std::env::current_dir()?;
+    let current_dir =
+        std::env::current_dir()?;
 
-    Ok(rows
-        .into_iter()
-        .map(|r| {
-            let thumbnail_path =
-                r.4.map(|thumb| current_dir.join(thumb).to_string_lossy().to_string());
+    Ok(
+        rows.into_iter()
+            .map(|r| {
 
-            let thumbnail_data = thumbnail_path.as_ref().and_then(|path| {
-                fs::read(path).ok().map(|bytes| {
-                    format!(
-                        "data:image/jpeg;base64,{}",
-                        general_purpose::STANDARD.encode(bytes)
-                    )
-                })
-            });
-       
-            MediaFile {
-                path: r.0,
-                filename: r.1,
-                extension: r.2,
-                media_type: r.3,
+                let thumbnail_path =
+                    r.4.map(|thumb| {
+                        current_dir
+                            .join(thumb)
+                            .to_string_lossy()
+                            .to_string()
+                    });
 
-                thumbnail_path,
-                thumbnail_data,
+                MediaFile {
 
-                file_size: r.5.map(|v| v as u64),
-                width: r.6.map(|v| v as u32),
-                height: r.7.map(|v| v as u32),
+                    path: r.0,
 
-                duration: r.8,
-                favorite: r.9 != 0,
-                id: r.10,
-                has_ai_analysis: r.11 != 0,
-            }
-        })
-        .collect())
+                    filename: r.1,
+
+                    extension: r.2,
+
+                    media_type: r.3,
+
+                    thumbnail_path,
+
+                    file_size:
+                        r.5.map(|v| v as u64),
+
+                    width:
+                        r.6.map(|v| v as u32),
+
+                    height:
+                        r.7.map(|v| v as u32),
+
+                    duration: r.8,
+
+                    favorite:
+                        r.9 != 0,
+
+                    id: r.10,
+
+                    has_ai_analysis:
+                        r.11 != 0,
+
+                    category_name:
+                        r.12,
+                }
+            })
+            .collect()
+    )
 }
 pub async fn set_folder_enabled(pool: &SqlitePool, path: &str, enabled: bool) -> Result<()> {
     sqlx::query(
@@ -397,13 +450,13 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
                 extension: r.2,
                 media_type: r.3,
                 thumbnail_path,
-                thumbnail_data,
                 file_size: r.5.map(|v| v as u64),
                 width: r.6.map(|v| v as u32),
                 height: r.7.map(|v| v as u32),
                 duration: r.8,
                 favorite: r.9 != 0,
                 has_ai_analysis: r.11 != 0,
+                category_name: None,
             }
         })
         .collect())
@@ -889,32 +942,7 @@ pub async fn save_ai_analysis(
 
     Ok(())
 }
-/* pub async fn get_latest_analysis(
-    pool: &SqlitePool,
 
-    media_id: i64,
-
-    analysis_type: &str,
-) -> Result<Option<String>> {
-
-    let result =
-        sqlx::query_scalar::<_, String>(
-            r#"
-            SELECT result_text
-            FROM ai_analysis
-            WHERE media_id = ?
-              AND analysis_type = ?
-            ORDER BY created_at DESC
-            LIMIT 1
-            "#
-        )
-        .bind(media_id)
-        .bind(analysis_type)
-        .fetch_optional(pool)
-        .await?;
-
-    Ok(result)
-} */
 pub async fn get_media_id(
     pool: &SqlitePool,
     path: &str,
@@ -934,46 +962,7 @@ pub async fn get_media_id(
 
     Ok(id)
 }
-/* pub async fn apply_ai_tags(
-    pool: &SqlitePool,
-    media_path: &str,
-    tags: &[String],
-) -> Result<()> {
 
-    let mut unique =
-    HashSet::new();
-
-for tag in tags {
-
-    let clean_tag =
-        normalize_tag(tag);
-
-    if clean_tag.is_empty() {
-        continue;
-    }
-
-    if !is_allowed_tag(
-        &clean_tag
-    ) {
-        continue;
-    }
-
-    if !unique.insert(
-        clean_tag.clone()
-    ) {
-        continue;
-    }
-
-    assign_tag(
-        pool,
-        media_path,
-        &clean_tag,
-    )
-    .await?;
-}
-
-    Ok(())
-} */
 pub async fn get_setting(
     pool: &SqlitePool,
     key: &str,
@@ -1008,4 +997,102 @@ pub async fn set_setting(
     .await?;
 
     Ok(())
+}
+
+pub async fn apply_ai_category(
+    pool: &SqlitePool,
+    media_id: i64,
+    category: &str,
+) -> Result<()> {
+    println!(
+        "apply_ai_category({}, {})",
+        media_id,
+        category
+    );
+    sqlx::query(
+        r#"
+        INSERT OR IGNORE
+        INTO categories(name)
+        VALUES(?)
+        "#
+    )
+    .bind(category)
+    .execute(pool)
+    .await?;
+
+    println!(
+        "Category inserted"
+    );
+
+    let category_id: i64 =
+        sqlx::query_scalar(
+            r#"
+            SELECT id
+            FROM categories
+            WHERE name = ?
+            "#
+        )
+        .bind(category)
+        .fetch_one(pool)
+        .await?;
+
+    sqlx::query(
+        r#"
+        INSERT OR REPLACE
+        INTO media_categories(
+            media_id,
+            category_id
+        )
+        VALUES(?, ?)
+        "#
+    )
+    .bind(media_id)
+    .bind(category_id)
+    .execute(pool)
+    .await?;
+
+    Ok(())
+}
+
+#[derive(Debug, Clone)]
+pub struct CategoryCount {
+
+    pub name: String,
+
+    pub count: i64,
+}
+
+pub async fn get_category_counts(
+    pool: &SqlitePool,
+) -> Result<Vec<CategoryCount>> {
+
+    let rows = sqlx::query_as::<_,
+        (String, i64)
+    >(
+        r#"
+        SELECT
+            c.name,
+            COUNT(mc.media_id)
+
+        FROM categories c
+
+        LEFT JOIN media_categories mc
+            ON mc.category_id = c.id
+
+        GROUP BY c.id
+
+        ORDER BY c.name
+        "#
+    )
+    .fetch_all(pool)
+    .await?;
+
+    Ok(
+        rows.into_iter()
+            .map(|r| CategoryCount {
+                name: r.0,
+                count: r.1,
+            })
+            .collect()
+    )
 }

@@ -194,147 +194,7 @@ pub fn DetailsPanel(
                 }
                 hr {}
 
-                h3 {
-                    "🏷️ Tags"
-                }
-                input {
-
-                    value: "{new_tag()}",
-
-                    placeholder: "Nouveau tag",
-
-                    oninput: move |evt| {
-                        new_tag.set(
-                            evt.value()
-                        );
-                    }
-                }
-
-                button {
-
-                    onclick: {
-
-                        let callback =
-                            props.on_add_tag.clone();
-
-                        move |_| {
-
-                            let tag =
-                                new_tag();
-
-                            if !tag.trim().is_empty() {
-
-                                callback.call(
-                                    tag.clone()
-                                );
-
-                                new_tag.set(
-                                    String::new()
-                                );
-                            }
-                        }
-                    },
-
-                    "➕ Créer"
-                }
-
-                select {
-
-                    onchange: move |evt| {
-
-                        selected_tag.set(
-                            evt.value()
-                        );
-                    },
-
-                    option {
-                        value: "",
-                        "-- Tag existant --"
-                    }
-
-                    for tag in &props.all_tags {
-
-                        option {
-
-                            value: "{tag}",
-
-                            "{tag}"
-                        }
-                    }
-                }
-
-                button {
-
-                    onclick: {
-
-                        let callback =
-                            props.on_assign_tag.clone();
-
-                        move |_| {
-
-                            let tag =
-                                selected_tag();
-
-                            if !tag.is_empty() {
-
-                                callback.call(
-                                    tag.clone()
-                                );
-                            }
-                        }
-                    },
-
-                    "🔗 Associer"
-                }
-
-                if props.media_tags.is_empty() {
-
-                    p {
-                        class: "details-meta",
-                        "Aucun tag"
-                    }
-
-                } else {
-
-                    div {
-
-                        class: "details-tags-container",
-
-                        for tag in &props.media_tags {
-
-                            div {
-
-                                class: "details-tags",
-
-                                span {
-                                    class: "tag-badge",
-                                    "{tag}"
-                                }
-
-                                button {
-
-                                    onclick: {
-                                        let tag =
-                                            tag.clone();
-
-                                        let callback =
-                                            props.on_remove_tag.clone();
-
-                                        move |_| {
-
-                                            callback.call(
-                                                tag.clone()
-                                            );
-                                        }
-                                    },
-
-                                    "❌"
-                                }
-                            }
-                        }
-                    }
-                }
-
+                
             div {
 
                 class: "details-section",
@@ -366,12 +226,17 @@ pub fn DetailsPanel(
 
                 
 
-            if let Some(data_uri) =
-                &media.thumbnail_data
+            if let Some(path) =
+                &media.thumbnail_path
             {
                 img {
                     class: "details-preview",
-                    src: "{data_uri}",
+                    src: format!(
+                        "http://thumb.localhost/{}",
+                        media.thumbnail_path
+                            .as_ref()
+                            .unwrap()
+                    ),
                 }
             
             }
