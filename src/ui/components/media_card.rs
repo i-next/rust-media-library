@@ -81,14 +81,16 @@ pub fn MediaCard(
                 }
             }
 
-            if let Some(data_uri) =
-                &media.thumbnail_data
+            if let Some(path) =
+                &media.thumbnail_path
             {
-
                 img {
-
-                    src: "{data_uri}",
-
+                    src: format!(
+                        "http://thumb.localhost/{}",
+                        media.thumbnail_path
+                            .as_ref()
+                            .unwrap()
+                    ),
                     class: "media-card-image",
                 }
 

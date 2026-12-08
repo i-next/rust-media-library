@@ -19,6 +19,7 @@ dependencies = [
  "sha2",
  "sqlx",
  "tokio",
+ "urlencoding",
  "walkdir",
 ]
 

@@ -13,7 +13,7 @@ pub struct AnalysisService;
 
 impl AnalysisService {
 
-    pub async fn analyze_or_load(
+/*     pub async fn analyze_or_load(
         pool: &SqlitePool,
         media_id: i64,
         image_path: &str,
@@ -127,7 +127,7 @@ impl AnalysisService {
         // 4 - Retourner le résultat
         //
         Ok(analysis)
-    }
+    } */
 
     pub async fn reanalyze(
         pool: &SqlitePool,
@@ -170,6 +170,22 @@ impl AnalysisService {
             &analysis.tags,
         )
         .await?;
+
+        if let Some(category) =
+            &analysis.category
+        {
+            println!(
+                "Catégorie IA = {}",
+                category
+            );
+
+            sqlite::apply_ai_category(
+                pool,
+                media_id,
+                category,
+            )
+            .await?;
+        }
 
         ai_repository::save_analysis(
             pool,

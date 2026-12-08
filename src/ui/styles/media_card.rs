@@ -158,22 +158,6 @@ pub const MEDIA_CARD_CSS: &str = r#"
     font-size: 11px;
 }
 
-/* .media-card-favorite {
-
-    position: absolute;
-
-    top: 8px;
-
-    right: 8px;
-
-    background: rgba(0,0,0,0.7);
-
-    padding: 4px 8px;
-
-    border-radius: 20px;
-
-    z-index: 10;
-} */
 
 .media-card-selected {
 

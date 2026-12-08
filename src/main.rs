@@ -1,4 +1,15 @@
-/* use dioxus::document::document; */
+use std::borrow::Cow;
+/* use std::fs; */
+
+use dioxus::desktop::Config;
+
+use dioxus::desktop::wry::http::{
+    Request as HttpRequest,
+    Response as HttpResponse,
+};
+
+
+
 
 mod app_state;
 mod database;
@@ -8,6 +19,7 @@ mod ui;
 mod ai;
 
 fn main() {
+
     let rt = tokio::runtime::Runtime::new().unwrap();
 
     let pool = rt
@@ -33,41 +45,52 @@ fn main() {
 
     let app_state = app_state::AppState { pool: pool.clone() };
 
-    rt.block_on(async {
-        if let Err(e) =
-            services::library_service::rescan_all_folders(&pool, |_current, _total| {}).await
-        {
-            eprintln!("Erreur scan initial : {}", e);
-        }
-
-        let count = database::sqlite::media_count(&pool).await.unwrap_or(0);
-
-        println!("Total médias en base : {}", count);
-    });
-    rt.block_on(async {
-        database::sqlite::debug_sqlite_version(&pool).await.unwrap();
-        database::sqlite::debug_tables(&pool).await.unwrap();
-/*         database::sqlite::debug_media_search_count(&pool)
-            .await
-            .unwrap(); */
-        database::sqlite::debug_fts_search(&pool).await.unwrap();
-        database::sqlite::debug_media_search_schema(&pool)
-            .await
-            .unwrap();
-        database::sqlite::debug_filename_search_count(&pool)
-            .await
-            .unwrap();
-        database::sqlite::debug_tables(&pool)
-            .await
-            .unwrap();
-    });
     services::storage_service
         ::ensure_storage_layout()
         .expect(
             "Impossible d'initialiser le stockage"
     );
+    println!("CONFIG THUMB INSTALLE");
 
     dioxus::LaunchBuilder::desktop()
+        .with_cfg(
+            Config::new().with_custom_protocol("thumb", |request: HttpRequest<Vec<u8>>| {
+                let raw = request.uri().path().trim_start_matches('/');
+                let path = urlencoding::decode(raw)
+                    .map(|p| p.into_owned())
+                    .unwrap_or_default();
+
+            
+                match std::fs::read(&path) {
+                    Ok(bytes) => {
+                        let mime = if path.ends_with(".webp") {
+                            "image/webp"
+                        } else if path.ends_with(".png") {
+                            "image/png"
+                        } else {
+                            "image/jpeg"
+                        };
+
+                        HttpResponse::builder()
+                            .status(200)
+                            .header("Content-Type", mime)
+                            .header("Cache-Control", "max-age=31536000, immutable")
+                            .body(Cow::Owned(bytes))
+                            .unwrap()
+                    }
+                    Err(error) => {
+                        eprintln!("Thumbnail error: {error}");
+                        HttpResponse::builder()
+                            .status(404)
+                            .body(Cow::Owned(Vec::new()))
+                            .unwrap()
+                    }
+                }
+            }),
+        )
         .with_context(app_state)
         .launch(ui::app::App);
 }
+
+
+

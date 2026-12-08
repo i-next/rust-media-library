@@ -12,11 +12,7 @@ pub mod scan_panel;
 pub mod theme;
 
 use std::sync::LazyLock;
-/* use toolbar::TOOLBAR_CSS; */
-/* use media_card::MEDIA_CARD_CSS; */
-/* use folders_panel::FOLDERS_PANEL_CSS;
-use statistics_panel::STATISTICS_PANEL_CSS;
-use theme::THEME_CSS; */
+
 
 
 pub static APP_CSS: LazyLock<String> =

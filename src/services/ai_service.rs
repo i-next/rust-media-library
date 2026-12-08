@@ -50,6 +50,8 @@ pub struct AiAnalysisResult {
     pub description: String,
     pub tags: Vec<String>,
     #[serde(default)]
+    pub category: Option<String>,
+    #[serde(default)]
     pub black_and_white: bool,
 }
 
@@ -264,7 +266,7 @@ pub async fn analyze_video(
                 descriptions.join(
                     " "
                 ),
-
+            category: None,
             tags: all_tags,
             black_and_white: false,
         }
@@ -296,10 +298,10 @@ pub async fn analyze_media(
                     description:
                         "Type multimédia non supporté."
                             .to_string(),
-
                     tags: vec![
                         "unknown".to_string(),
                     ],
+                    category: None,
                     black_and_white: false,
                 }
             )
@@ -356,6 +358,21 @@ pub async fn analyze_and_store(
         serde_json::to_string(
             &analysis
         )?;
+    
+    if let Some(category) =
+        &analysis.category
+    {
+        println!(
+            "Insertion catégorie : {}",
+            category
+        );
+        sqlite::apply_ai_category(
+            pool,
+            media_id,
+            category,
+        )
+        .await?;
+    }
 
     sqlite::save_ai_analysis(
         pool,

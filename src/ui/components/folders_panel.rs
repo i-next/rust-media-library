@@ -118,9 +118,9 @@ pub fn FoldersPanel(
                                 },
 
                                 if folder.enabled {
-                                    "Désactiver"
+                                    "🟢"
                                 } else {
-                                    "Activer"
+                                    "🔴"
                                 }
                             }
 
@@ -144,7 +144,7 @@ pub fn FoldersPanel(
                                     }
                                 },
 
-                                "Supprimer"
+                                "🗑"
                             }
                         }
                     }
