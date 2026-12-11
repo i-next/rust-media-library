@@ -3,7 +3,8 @@ use dioxus::prelude::*;
 use crate::models::media::MediaFile;
 
 use crate::ai::models::VisionAnalysis;
-
+use crate::ui::components::clean_button::CleanButton;
+use std::path::PathBuf;
 
 #[derive(Props, Clone, PartialEq)]
 pub struct DetailsPanelProps {
@@ -124,7 +125,9 @@ pub fn DetailsPanel(
                         "☆ Ajouter aux favoris"
                     }
                 }
-
+                CleanButton {
+                    input: PathBuf::from(&media.path)                    
+                }
                 p {
 
                     strong {

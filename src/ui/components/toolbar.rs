@@ -83,7 +83,10 @@ pub fn Toolbar(
                             );
                         }
                     },
-
+                    option {
+                        value: "default",
+                        "Défaut"
+                    }
                     option {
                         value: "name",
                         "Nom"

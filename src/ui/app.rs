@@ -59,7 +59,7 @@ pub fn App() -> Element {
     let mut show_favorites =
     use_signal(|| false);
     let mut sort_mode =
-        use_signal(|| "name".to_string());
+        use_signal(|| "default".to_string());
 
     let selected_tag =
         use_signal(|| None::<String>);
@@ -111,6 +111,17 @@ pub fn App() -> Element {
         let mut medias = list.clone();
 
         match sort_mode().as_str() {
+            "default" => {
+                medias.sort_by(|a, b| {
+                    a.id.cmp(&b.id)
+                });
+            }
+
+            "name" => {
+                medias.sort_by(|a, b| {
+                    a.filename.cmp(&b.filename)
+                });
+            }
 
             "favorite" => {
                 medias.sort_by_key(|m| !m.favorite);
@@ -140,7 +151,7 @@ pub fn App() -> Element {
 
             _ => {
                 medias.sort_by(|a, b| {
-                    a.filename.cmp(&b.filename)
+                    a.id.cmp(&b.id)
                 });
             }
         }
@@ -740,7 +751,7 @@ pub fn App() -> Element {
                 pool_for_sort_settings.clone();
 
             move |value: String| {
-
+                println!("tri par: {}",value);
                 sort_mode.set(value.clone());
 
                 let pool =

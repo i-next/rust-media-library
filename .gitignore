@@ -20,6 +20,7 @@ rustc-ice-*.txt
 
 .idea/
 /target
-/storage
-
+/storage/*
+storage/library.db
 *.db
+

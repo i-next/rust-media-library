@@ -118,7 +118,7 @@ pub fn MediaCard(
 
                     class: "media-card-title",
 
-                    "{media.filename}"
+                    "{media.filename}" 
                 }
 
                 div {

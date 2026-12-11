@@ -5,7 +5,8 @@ use crate::{
     database::sqlite,
     services::{scanner::scan_folder, thumbnails},
 };
-
+use std::time::Instant;
+use colored::Colorize; 
 // #[derive(Clone)]
 pub struct ScanProgress {
     pub current: usize,
@@ -31,8 +32,14 @@ pub async fn rescan_library(
         sqlite::insert_media(pool, media).await?;
 
         if media.media_type == "image" {
+            let start_thumb = Instant::now();
             match thumbnails::generate_thumbnail(&media.path) {
                 Ok(thumbnail_path) => {
+                    let duration_thumb = start_thumb.elapsed();
+                    println!(
+                        "Durée generate thumb: {}",
+                        format!("{:?}", duration_thumb).green()
+                    );
                     sqlite::update_thumbnail(pool, &media.path, &thumbnail_path).await?;
                 }
 
