@@ -13,7 +13,7 @@ use std::collections::HashMap;
 use std::collections::HashSet;
 
 use crate::ai::video_service::VideoService;
-
+use crate::services::storage_service;
 pub struct LmStudioService;
 
 impl LmStudioService {
@@ -28,8 +28,14 @@ impl LmStudioService {
         image_path: &str,
     ) -> Result<VisionAnalysis> {
 
+        let thumb_path =
+            storage_service::thumbnail_path(
+                image_path
+            );
+        /* let image_bytes =
+            std::fs::read(image_path)?; */
         let image_bytes =
-            std::fs::read(image_path)?;
+            std::fs::read(thumb_path)?;
 
         let image_base64 =
             general_purpose::STANDARD

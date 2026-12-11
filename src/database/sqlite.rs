@@ -10,6 +10,8 @@ use crate::models::library_stats::LibraryStats;
 use crate::services::ai_service::is_allowed_tag;
 use crate::services::ai_service::normalize_tag;
 use std::collections::HashSet;
+use std::time::Instant;
+use colored::Colorize; 
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 pub async fn init_database() -> Result<SqlitePool> {
@@ -43,7 +45,7 @@ pub async fn init_database() -> Result<SqlitePool> {
     Ok(pool)
 }
 pub async fn insert_media(pool: &SqlitePool, media: &MediaFile) -> Result<()> {
-    
+    let start_insert_bdd = Instant::now();
     let result = sqlx::query(
         r#"
         INSERT OR IGNORE INTO media (
@@ -71,6 +73,11 @@ pub async fn insert_media(pool: &SqlitePool, media: &MediaFile) -> Result<()> {
     .bind(media.favorite)
     .execute(pool)
     .await?;
+    let duration_insert = start_insert_bdd.elapsed();
+    println!(
+        "Durée insert bdd: {}",
+        format!("{:?}", duration_insert).yellow()
+    );
     Ok(())
 }
 
@@ -92,6 +99,7 @@ pub async fn update_thumbnail(
     media_path: &str,
     thumbnail_path: &str,
 ) -> Result<()> {
+    let start_updatebdd = Instant::now();
     sqlx::query(
         r#"
         UPDATE media
@@ -103,7 +111,11 @@ pub async fn update_thumbnail(
     .bind(media_path)
     .execute(pool)
     .await?;
-
+    let duration_update = start_updatebdd.elapsed();
+    println!(
+        "Durée update bdd: {}",
+        format!("{:?}", duration_update).red()
+    );
     Ok(())
 }
 pub async fn delete_missing_media(pool: &SqlitePool) -> anyhow::Result<u64> {
