@@ -97,14 +97,19 @@ pub const MEDIA_CARD_CSS: &str = r#"
 }
 
 .media-card-image {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1 / 1;   /* zone d'image carrée, identique pour toutes les cartes */
+  object-fit: contain;   /* image entière, proportions conservées */
+  background: #1e1e1e; 
 
-    width: 100%;
+/*     width: 100%;
 
-     height: var(--thumb-size);
+    height: var(--thumb-size);
 
     object-fit: cover;
 
-    display: block;
+    display: block; */
 
     border-bottom: 1px solid #333;
 }

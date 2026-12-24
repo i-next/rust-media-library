@@ -12,7 +12,7 @@ const IMAGE_EXTENSIONS: &[&str] = &["jpg", "jpeg", "png", "gif", "webp", "bmp"];
 
 const VIDEO_EXTENSIONS: &[&str] = &["mp4", "mkv", "avi", "mov", "wmv", "webm"];
 
-pub fn scan_folder(folder: &str) -> Vec<MediaFile> {
+pub fn scan_folder(folder: &str, folder_id: &i64) -> Vec<MediaFile> {
     println!("Scan du dossier : {}", folder);
 
     let mut medias = Vec::new();
@@ -30,7 +30,7 @@ pub fn scan_folder(folder: &str) -> Vec<MediaFile> {
             continue;
         }
 
-        if let Some(media) = create_media(path) {
+        if let Some(media) = create_media(path, folder_id) {
             medias.push(media);
         }
     }
@@ -40,7 +40,7 @@ pub fn scan_folder(folder: &str) -> Vec<MediaFile> {
     medias
 }
 
-fn create_media(path: &Path) -> Option<MediaFile> {
+fn create_media(path: &Path, folder_id: &i64) -> Option<MediaFile> {
     let extension = path.extension()?.to_string_lossy().to_lowercase();
 
     let media_type = if IMAGE_EXTENSIONS.contains(&extension.as_str()) {
@@ -50,8 +50,8 @@ fn create_media(path: &Path) -> Option<MediaFile> {
     } else {
         return None;
     };
-    println!("MEDIA TROUVÉ : {}", path.display());
-    println!("TYPE : {}", media_type);
+    /*println!("MEDIA TROUVÉ : {}", path.display());
+    println!("TYPE : {}", media_type);*/
     let filename = path.file_name()?.to_string_lossy().to_string();
 
     if filename.trim().is_empty() {
@@ -83,7 +83,7 @@ fn create_media(path: &Path) -> Option<MediaFile> {
         filename,
         extension,
         media_type: media_type.to_string(),
-
+        folder_id: folder_id.clone(),
         thumbnail_path: None,
 
         file_size,
@@ -94,6 +94,7 @@ fn create_media(path: &Path) -> Option<MediaFile> {
         favorite: false,
         has_ai_analysis: false,
         category_name: None,
+        black_and_white: false,
     })
 }
 fn get_video_duration(path: &Path) -> Option<f64> {

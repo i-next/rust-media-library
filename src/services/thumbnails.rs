@@ -2,7 +2,7 @@ use anyhow::{anyhow, Result};
 use fast_image_resize::{
     images::Image as FirImage, FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
 };
-use image::{imageops, RgbImage};
+use image::{imageops, ImageFormat, ImageReader, Rgb, RgbImage};
 use std::{fs, io::Cursor, path::Path};
 use turbojpeg::{Compressor, Decompressor, Image as TjImage, PixelFormat, ScalingFactor, Subsamp};
 
@@ -35,6 +35,55 @@ fn apply_orientation(img: RgbImage, orientation: u32) -> RgbImage {
     }
 }
 
+fn decode_jpeg(data: &[u8], swapped: bool) -> Result<RgbImage> {
+    let mut decompressor = Decompressor::new()?;
+    let header = decompressor.read_header(data)?;
+    let tall_axis = if swapped { header.width } else { header.height };
+
+    let scale = [
+        ScalingFactor::new(1, 8),
+        ScalingFactor::new(1, 4),
+        ScalingFactor::new(1, 2),
+    ]
+    .into_iter()
+    .find(|s| s.scale(tall_axis) >= THUMB_HEIGHT as usize)
+    .unwrap_or(ScalingFactor::new(1, 1));
+
+    decompressor.set_scaling_factor(scale)?;
+    let (w, h) = (scale.scale(header.width), scale.scale(header.height));
+
+    let mut pixels = vec![0u8; w * h * 3];
+    decompressor.decompress(
+        data,
+        TjImage {
+            pixels: &mut pixels[..],
+            width: w,
+            pitch: w * 3,
+            height: h,
+            format: PixelFormat::RGB,
+        },
+    )?;
+
+    RgbImage::from_raw(w as u32, h as u32, pixels).ok_or_else(|| anyhow!("buffer JPEG invalide"))
+}
+
+/// Autres formats : PNG, GIF, WebP, BMP, TIFF, ICO, TGA, etc.
+fn decode_other(path: &Path) -> Result<RgbImage> {
+    let img = ImageReader::open(path)?.with_guessed_format()?.decode()?;
+
+    if !img.color().has_alpha() {
+        return Ok(img.into_rgb8());
+    }
+
+    // Transparence : fond blanc, car le JPEG n'a pas de canal alpha
+    let rgba = img.into_rgba8();
+    Ok(RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
+        let [r, g, b, a] = rgba.get_pixel(x, y).0;
+        let mix = |c: u8| ((c as u32 * a as u32 + 255 * (255 - a as u32)) / 255) as u8;
+        Rgb([mix(r), mix(g), mix(b)])
+    }))
+}
+
 pub fn generate_thumbnail(image_path: &str) -> Result<String> {
     let source = Path::new(image_path);
     let thumbnail_path = storage_service::image_thumbnail_path(image_path);
@@ -48,54 +97,22 @@ pub fn generate_thumbnail(image_path: &str) -> Result<String> {
     let orientation = read_exif_orientation(&data);
     let swapped = (5..=8).contains(&orientation);
 
-    // --- Décodage réduit ---
-    let mut decompressor = Decompressor::new()?;
-    let header = decompressor.read_header(&data)?;
-    let (src_w, src_h) = (header.width, header.height);
-
-    // Dimension source qui deviendra la hauteur après rotation EXIF
-    let tall_axis = if swapped { src_w } else { src_h };
-
-    // Plus forte réduction qui garde au moins 320 px sur cet axe
-    let scale = [
-        ScalingFactor::new(1, 8),
-        ScalingFactor::new(1, 4),
-        ScalingFactor::new(1, 2),
-        ScalingFactor::new(1, 1),
-    ]
-    .into_iter()
-    .find(|s| s.scale(tall_axis) >= THUMB_HEIGHT as usize)
-    .unwrap_or(ScalingFactor::new(1, 1));
-
-    decompressor.set_scaling_factor(scale)?;
-    let (dec_w, dec_h) = (scale.scale(src_w), scale.scale(src_h));
-
-    let mut pixels = vec![0u8; dec_w * dec_h * 3];
-    decompressor.decompress(
-        &data,
-        TjImage {
-            pixels: &mut pixels[..],
-            width: dec_w,
-            pitch: dec_w * 3,
-            height: dec_h,
-            format: PixelFormat::RGB,
-        },
-    )?;
-
-    // --- Resize final (avant rotation) ---
-    let (dst_w, dst_h) = if swapped {
-        (
-            THUMB_HEIGHT,
-            ((src_h as f64) * THUMB_HEIGHT as f64 / src_w as f64).round().max(1.0) as u32,
-        )
-    } else {
-        (
-            ((src_w as f64) * THUMB_HEIGHT as f64 / src_h as f64).round().max(1.0) as u32,
-            THUMB_HEIGHT,
-        )
+    let decoded = match image::guess_format(&data) {
+        // Repli sur `image` si turbojpeg échoue (JPEG CMJN, par exemple)
+        Ok(ImageFormat::Jpeg) => {
+            decode_jpeg(&data, swapped).or_else(|_| decode_other(source))?
+        }
+        _ => decode_other(source)?,
     };
 
-    let src_img = FirImage::from_vec_u8(dec_w as u32, dec_h as u32, pixels, PixelType::U8x3)?;
+    // --- Resize final (avant rotation) ---
+    let (w, h) = decoded.dimensions();
+    let tall_axis = if swapped { w } else { h };
+    let ratio = THUMB_HEIGHT as f64 / tall_axis as f64;
+    let dst_w = (w as f64 * ratio).round().max(1.0) as u32;
+    let dst_h = (h as f64 * ratio).round().max(1.0) as u32;
+
+    let src_img = FirImage::from_vec_u8(w, h, decoded.into_raw(), PixelType::U8x3)?;
     let mut dst_img = FirImage::new(dst_w, dst_h, PixelType::U8x3);
     Resizer::new().resize(
         &src_img,
@@ -121,7 +138,6 @@ pub fn generate_thumbnail(image_path: &str) -> Result<String> {
     })?;
     fs::write(&thumbnail_path, jpeg)?;
 
-    println!("Miniature enregistrée : {}", thumbnail_path.display());
     Ok(thumbnail_path.to_string_lossy().to_string())
 }
 

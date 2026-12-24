@@ -1,0 +1,1 @@
+UPDATE media SET black_and_white = 0 WHERE black_and_white IS NULL;

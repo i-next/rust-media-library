@@ -127,7 +127,7 @@ pub async fn save_analysis(
     .bind(analysis_type)
     .bind(prompt)
     .bind(&analysis.description)
-    .bind(raw_json)
+    .bind(&raw_json)
     .bind(
         analysis
             .confidence
@@ -136,6 +136,15 @@ pub async fn save_analysis(
     .bind(processing_time_ms)
     .execute(pool)
     .await?;
+    sqlx::query(
+        "UPDATE media
+             SET black_and_white = CASE WHEN json_valid(?1) THEN json_extract(?1, '$.black_and_white') END
+             WHERE id = ?2",
+    )
+        .bind(&raw_json)
+        .bind(media_id)
+        .execute(pool)
+        .await?;
 
     Ok(())
 }

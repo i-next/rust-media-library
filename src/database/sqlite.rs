@@ -2,16 +2,19 @@ use crate::models::folder::WatchedFolder;
 use crate::models::media::MediaFile;
 use crate::models::tag::Tag;
 use anyhow::Result;
-use base64::{Engine as _, engine::general_purpose};
+use base64::Engine as _;
 use sqlx::{SqlitePool, migrate::Migrator, sqlite::SqlitePoolOptions};
 use std::fs;
 use crate::models::tag::TagCount;
-use crate::models::library_stats::LibraryStats;
-use crate::services::ai_service::is_allowed_tag;
+/*use crate::models::library_stats::LibraryStats;
+use crate::services::ai_service::is_allowed_tag;*/
 use crate::services::ai_service::normalize_tag;
-use std::collections::HashSet;
+/*use std::collections::HashSet;*/
 use std::time::Instant;
-use colored::Colorize; 
+use anyhow::Context as _;
+use colored::Colorize;
+use crate::app_state::{BLACK_AND_WHITE_ONLY, FAVORITE, SEARCH_TEXT};
+use dioxus::prelude::Readable;
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 pub async fn init_database() -> Result<SqlitePool> {
@@ -44,7 +47,8 @@ pub async fn init_database() -> Result<SqlitePool> {
 
     Ok(pool)
 }
-pub async fn insert_media(pool: &SqlitePool, media: &MediaFile) -> Result<()> {
+pub async fn insert_media(pool: &SqlitePool, media: &MediaFile, folder_id: &i64) -> Result<()> {
+    println!("Media filename: {}", media.filename);
     let start_insert_bdd = Instant::now();
     let result = sqlx::query(
         r#"
@@ -57,9 +61,11 @@ pub async fn insert_media(pool: &SqlitePool, media: &MediaFile) -> Result<()> {
             width,
             height,
             duration,
-            favorite
+            favorite,
+            folder_id,
+            black_and_white
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
     )
     .bind(&media.path)
@@ -71,8 +77,26 @@ pub async fn insert_media(pool: &SqlitePool, media: &MediaFile) -> Result<()> {
     .bind(media.height.map(|v| v as i64))
     .bind(media.duration)
     .bind(media.favorite)
+    .bind(folder_id)
+    .bind(media.black_and_white)
     .execute(pool)
-    .await?;
+    .await;
+    match result {
+        Ok(res) => {
+            if res.rows_affected() == 0 {
+                eprintln!("INSERT ignoré (duplicate)");
+            } else {
+                eprintln!("INSERT media ok");
+            }
+        }
+        Err(e) => {
+            if let sqlx::Error::Database(db_err) = &e {
+                eprintln!("Code: {:?}, Message: {}", db_err.code(), db_err.message());
+            } else {
+                eprintln!("Erreur sqlx: {:?}", e);
+            }
+        }
+    }
     let duration_insert = start_insert_bdd.elapsed();
     println!(
         "Durée insert bdd: {}",
@@ -142,23 +166,45 @@ pub async fn delete_missing_media(pool: &SqlitePool) -> anyhow::Result<u64> {
 
     Ok(deleted)
 }
-pub async fn add_folder(pool: &SqlitePool, path: &str) -> Result<()> {
-    sqlx::query(
+pub async fn add_folder(
+    pool: &SqlitePool,
+    path: &str,
+) -> Result<i64> {
+
+    // Insérer le dossier et récupérer son ID
+    let id: Option<i64> = sqlx::query_scalar(
         r#"
         INSERT OR IGNORE INTO folders(path)
         VALUES(?)
+        RETURNING id
         "#,
     )
-    .bind(path)
-    .execute(pool)
-    .await?;
+        .bind(path)
+        .fetch_optional(pool)
+        .await?;
 
-    Ok(())
+    // Si le dossier existe déjà, récupérer son ID
+    if let Some(id) = id {
+        return Ok(id);
+    }
+
+    let id: i64 = sqlx::query_scalar(
+        r#"
+        SELECT id FROM folders
+        WHERE path = ?
+        "#,
+    )
+        .bind(path)
+        .fetch_one(pool)
+        .await?;
+
+    Ok(id)
 }
 pub async fn get_folders(pool: &SqlitePool) -> Result<Vec<WatchedFolder>> {
-    let rows = sqlx::query_as::<_, (String, bool, i64)>(
+    let rows = sqlx::query_as::<_, (i64,String, bool, i64, i64)>(
         r#"
         SELECT
+            f.id,
             f.path,
             f.enabled,
 
@@ -166,7 +212,20 @@ pub async fn get_folders(pool: &SqlitePool) -> Result<Vec<WatchedFolder>> {
                 SELECT COUNT(*)
                 FROM media m
                 WHERE m.path LIKE f.path || '%'
-            ) AS media_count
+            ) AS media_count,
+
+            (
+                SELECT COUNT(*)
+                FROM media m
+                WHERE
+                    m.path LIKE f.path || '%'
+
+                    AND NOT EXISTS (
+                        SELECT 1
+                        FROM ai_analysis ai
+                        WHERE ai.media_id = m.id
+                    )
+            ) AS unanalyzed_count
 
         FROM folders f
         ORDER BY f.path
@@ -178,9 +237,12 @@ pub async fn get_folders(pool: &SqlitePool) -> Result<Vec<WatchedFolder>> {
     Ok(rows
         .into_iter()
         .map(|r| WatchedFolder {
-            path: r.0,
-            enabled: r.1,
-            media_count: r.2,
+            id: r.0,
+            path: r.1,
+            enabled: r.2,
+            media_count: r.3,
+            unanalyzed_count: r.4,
+
         })
         .collect())
 }
@@ -251,12 +313,152 @@ pub async fn rebuild_filename_search(
 
     Ok(())
 }
+type MediaRow = (
+    String,         // path
+    String,         // filename
+    String,         // extension
+    String,         // media_type
+    Option<String>, // thumbnail_path
+    Option<i64>,    // file_size
+    Option<i64>,    // width
+    Option<i64>,    // height
+    Option<f64>,    // duration
+    i64,            // favorite
+    i64,            // id
+    i64,            // black_and_white
+    i64,            // has_ai_analysis
+    Option<String>, // category_name
+    i64,            // folder_id
+);
+
+fn fts_query(saisie: &str) -> String {
+    saisie
+        .split_whitespace()
+        .map(|t| t.replace('"', ""))
+        .filter(|t| !t.is_empty())
+        .map(|t| format!("\"{t}\"*"))
+        .collect::<Vec<_>>()
+        .join(" ")
+}
 
 pub async fn get_visible_media(
     pool: &SqlitePool,
+    category_ids: &[i64],
 ) -> Result<Vec<MediaFile>> {
+    let bw_only = *BLACK_AND_WHITE_ONLY.peek();
+    let favorite_only = *FAVORITE.peek();
+    let search = fts_query(&SEARCH_TEXT.peek());
+    let ids_json = serde_json::to_string(category_ids)?; // ex. "[3,7]"
+    let sort_field = get_setting(pool,"sort_mode")
+        .await
+        .unwrap_or_else(|| "id".to_string());
+    let order_by = match sort_field.as_str() {
+        "filename" => "m.filename COLLATE NOCASE ASC, m.id ASC",
+        "size" => "m.file_size ASC, m.id ASC",
+        "extension" => "m.extension COLLATE NOCASE ASC, m.id ASC",
+        _ => "m.id ASC",
+    };
 
-    let rows = sqlx::query_as::<
+    let sql = format!(
+        r#"
+        SELECT
+            m.path,
+            m.filename,
+            m.extension,
+            m.media_type,
+            m.thumbnail_path,
+            m.file_size,
+            m.width,
+            m.height,
+            m.duration,
+            m.favorite,
+            m.id,
+            m.black_and_white,
+            EXISTS (
+                SELECT 1 FROM ai_analysis ai WHERE ai.media_id = m.id
+            ) AS has_ai_analysis,
+            (
+                SELECT c.name
+                FROM media_categories mc
+                JOIN categories c ON c.id = mc.category_id
+                WHERE mc.media_id = m.id
+                ORDER BY c.name
+                LIMIT 1
+            ) AS category_name,
+            m.folder_id
+        FROM media m
+        JOIN folders f
+            ON f.id = m.folder_id
+           AND f.enabled = 1
+        WHERE (
+            json_array_length(?1) = 0
+            OR EXISTS (
+                SELECT 1
+                FROM media_categories mc
+                WHERE mc.media_id = m.id
+                  AND mc.category_id IN (SELECT value FROM json_each(?1))
+            )
+        )
+        AND (?2 = 0 OR COALESCE(m.black_and_white, 0) = 1)
+        AND (?3 = 0 OR m.favorite = 1)
+        AND (?4 = '' OR m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?4))
+        ORDER BY {order_by}
+        "#,
+    );
+
+    let rows = sqlx::query_as::<_, MediaRow>(&sql)
+        .bind(ids_json)
+        .bind(bw_only as i64)
+        .bind(favorite_only as i64)
+        .bind(search)
+        .fetch_all(pool)
+        .await
+        .context("get_visible_media : échec de la requête SQL")?;
+
+    rows.into_iter()
+        .map(|r| {
+            let id = r.10;
+            Ok(MediaFile {
+                path: r.0,
+                filename: r.1,
+                extension: r.2,
+                media_type: r.3,
+                thumbnail_path: r.4,
+                file_size: r
+                    .5
+                    .map(u64::try_from)
+                    .transpose()
+                    .with_context(|| format!("média {id} : file_size invalide"))?,
+                width: r
+                    .6
+                    .map(u32::try_from)
+                    .transpose()
+                    .with_context(|| format!("média {id} : width invalide"))?,
+                height: r
+                    .7
+                    .map(u32::try_from)
+                    .transpose()
+                    .with_context(|| format!("média {id} : height invalide"))?,
+                duration: r.8,
+                favorite: r.9 != 0,
+                id: r.10,
+                black_and_white: r.11 != 0,
+                has_ai_analysis: r.12 != 0,
+                category_name: r.13,
+                folder_id: r.14,
+
+            })
+        })
+        .collect::<Result<Vec<_>>>()
+        .context("get_visible_media : conversion des lignes en MediaFile")
+
+}
+
+pub async fn get_media_by_id(
+    pool: &SqlitePool,
+    id: i64,
+) -> Result<Option<MediaFile>> {
+    let row = sqlx::query_as::<
         _,
         (
             String,          // path
@@ -270,8 +472,10 @@ pub async fn get_visible_media(
             Option<f64>,     // duration
             i64,             // favorite
             i64,             // id
+            i64,             // black_and_white
             i64,             // has_ai_analysis
             Option<String>,  // category_name
+            i64,             // folder_id
         ),
     >(
         r#"
@@ -287,90 +491,55 @@ pub async fn get_visible_media(
             m.duration,
             m.favorite,
             m.id,
-
+            m.black_and_white,
             EXISTS (
                 SELECT 1
                 FROM ai_analysis ai
                 WHERE ai.media_id = m.id
             ) AS has_ai_analysis,
 
-            c.name AS category_name
-
+            (
+                SELECT GROUP_CONCAT(c.name, ', ')
+                FROM media_categories mc
+                JOIN categories c ON c.id = mc.category_id
+                WHERE mc.media_id = m.id
+            ) AS category_name,
+            m.folder_id
         FROM media m
-
-        LEFT JOIN media_categories mc
-            ON mc.media_id = m.id
-
-        LEFT JOIN categories c
-            ON c.id = mc.category_id
-
-        WHERE EXISTS (
-            SELECT 1
-            FROM folders f
-            WHERE
-                f.enabled = 1
-                AND m.path LIKE f.path || '%'
-        )
-
-        ORDER BY m.filename
+        WHERE m.id = ?
         "#,
     )
-    .fetch_all(pool)
-    .await?;
+        .bind(id)
+        .fetch_optional(pool)
+        .await?;
 
-    let current_dir =
-        std::env::current_dir()?;
+    let current_dir = std::env::current_dir()?;
 
-    Ok(
-        rows.into_iter()
-            .map(|r| {
+    Ok(row.map(|r| {
+        let thumbnail_path = r.4.map(|thumb| {
+            current_dir.join(thumb).to_string_lossy().to_string()
+        });
 
-                let thumbnail_path =
-                    r.4.map(|thumb| {
-                        current_dir
-                            .join(thumb)
-                            .to_string_lossy()
-                            .to_string()
-                    });
-
-                MediaFile {
-
-                    path: r.0,
-
-                    filename: r.1,
-
-                    extension: r.2,
-
-                    media_type: r.3,
-
-                    thumbnail_path,
-
-                    file_size:
-                        r.5.map(|v| v as u64),
-
-                    width:
-                        r.6.map(|v| v as u32),
-
-                    height:
-                        r.7.map(|v| v as u32),
-
-                    duration: r.8,
-
-                    favorite:
-                        r.9 != 0,
-
-                    id: r.10,
-
-                    has_ai_analysis:
-                        r.11 != 0,
-
-                    category_name:
-                        r.12,
-                }
-            })
-            .collect()
-    )
+        MediaFile {
+            path: r.0,
+            filename: r.1,
+            extension: r.2,
+            media_type: r.3,
+            thumbnail_path,
+            file_size: r.5.map(|v| v as u64),
+            width: r.6.map(|v| v as u32),
+            height: r.7.map(|v| v as u32),
+            duration: r.8,
+            favorite: r.9 != 0,
+            id: r.10,
+            black_and_white: r.11 != 0,
+            has_ai_analysis: r.12 != 0,
+            category_name: r.13,
+            folder_id: r.14,
+        }
+    }))
 }
+
 pub async fn set_folder_enabled(pool: &SqlitePool, path: &str, enabled: bool) -> Result<()> {
     sqlx::query(
         r#"
@@ -402,6 +571,7 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
             i64,
             i64,
             i64,
+            i64,
         ),
     >(
         r#"
@@ -417,7 +587,8 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
             m.duration,
             m.favorite,
             m.id,
-
+            m.folder_id,
+            m.black_and_white,
             EXISTS (
                 SELECT 1
                 FROM ai_analysis ai
@@ -446,14 +617,14 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
             let thumbnail_path =
                 r.4.map(|thumb| current_dir.join(thumb).to_string_lossy().to_string());
 
-            let thumbnail_data = thumbnail_path.as_ref().and_then(|path| {
+            /*let thumbnail_data = thumbnail_path.as_ref().and_then(|path| {
                 std::fs::read(path).ok().map(|bytes| {
                     format!(
                         "data:image/jpeg;base64,{}",
                         base64::engine::general_purpose::STANDARD.encode(bytes)
                     )
                 })
-            });
+            });*/
 
             MediaFile {
                 id: r.10,
@@ -467,20 +638,13 @@ pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFil
                 height: r.7.map(|v| v as u32),
                 duration: r.8,
                 favorite: r.9 != 0,
-                has_ai_analysis: r.11 != 0,
+                has_ai_analysis: r.12 != 0,
                 category_name: None,
+                folder_id: r.10,
+                black_and_white: r.11 != 0,
             }
         })
         .collect())
-}
-pub async fn debug_sqlite_version(pool: &SqlitePool) -> Result<()> {
-    let version: String = sqlx::query_scalar("SELECT sqlite_version();")
-        .fetch_one(pool)
-        .await?;
-
-    println!("SQLite version = {}", version);
-
-    Ok(())
 }
 
 pub async fn apply_ai_tags(
@@ -578,84 +742,13 @@ pub async fn clear_ai_tags(
     Ok(())
 }
 
-pub async fn debug_fts_search(pool: &SqlitePool) -> Result<()> {
-    let rows: Vec<String> = sqlx::query_scalar(
-        r#"
-            SELECT filename
-            FROM media_search
-            WHERE media_search MATCH 'jpg'
-            LIMIT 10
-            "#,
-    )
-    .fetch_all(pool)
-    .await?;
-
-    println!("FTS result = {:?}", rows);
-
-    Ok(())
-}
-pub async fn debug_media_search_schema(pool: &SqlitePool) -> Result<()> {
-    let rows: Vec<String> = sqlx::query_scalar(
-        r#"
-            SELECT sql
-            FROM sqlite_master
-            WHERE name = 'media_search'
-            "#,
-    )
-    .fetch_all(pool)
-    .await?;
-
-    println!("Schema media_search = {:?}", rows);
-
-    Ok(())
-}
-pub async fn debug_filename_search_count(pool: &SqlitePool) -> Result<()> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM media_filename_search")
-        .fetch_one(pool)
-        .await?;
-
-    println!("Filename FTS count = {}", count);
-
-    Ok(())
-}
-pub async fn set_favorite(
-    pool: &SqlitePool,
-    path: &str,
-    favorite: bool,
-) -> Result<()> {
-
-    sqlx::query(
-        r#"
-        UPDATE media
-        SET favorite = ?
-        WHERE path = ?
-        "#
-    )
-    .bind(favorite)
-    .bind(path)
-    .execute(pool)
-    .await?;
-
-    Ok(())
-}
-pub async fn debug_tables(
-    pool: &SqlitePool,
-) -> Result<()> {
-
-    let tables: Vec<String> =
-        sqlx::query_scalar(
-            r#"
-            SELECT name
-            FROM sqlite_master
-            WHERE type='table'
-            ORDER BY name
-            "#
-        )
-        .fetch_all(pool)
-        .await?;
-
-    println!("Tables = {:?}", tables);
-
+pub async fn set_favorite(pool: &SqlitePool, media_id: i64, favorite: bool) -> Result<()> {
+    sqlx::query("UPDATE media SET favorite = ?1 WHERE id = ?2")
+        .bind(favorite as i64)
+        .bind(media_id)
+        .execute(pool)
+        .await
+        .context("set_favorite : échec de la mise à jour")?;
     Ok(())
 }
 pub async fn add_tag(
@@ -862,62 +955,6 @@ pub async fn get_tag_counts(
             .collect()
     )
 }
-pub async fn get_library_stats(
-    pool: &SqlitePool,
-) -> Result<LibraryStats> {
-
-    let total_media: i64 =
-        sqlx::query_scalar(
-            "SELECT COUNT(*) FROM media"
-        )
-        .fetch_one(pool)
-        .await?;
-
-    let total_images: i64 =
-        sqlx::query_scalar(
-            "SELECT COUNT(*) FROM media WHERE media_type='image'"
-        )
-        .fetch_one(pool)
-        .await?;
-
-    let total_videos: i64 =
-        sqlx::query_scalar(
-            "SELECT COUNT(*) FROM media WHERE media_type='video'"
-        )
-        .fetch_one(pool)
-        .await?;
-
-    let total_favorites: i64 =
-        sqlx::query_scalar(
-            "SELECT COUNT(*) FROM media WHERE favorite=1"
-        )
-        .fetch_one(pool)
-        .await?;
-
-    let total_tags: i64 =
-        sqlx::query_scalar(
-            "SELECT COUNT(*) FROM tags"
-        )
-        .fetch_one(pool)
-        .await?;
-
-    let total_size: i64 =
-        sqlx::query_scalar(
-            "SELECT COALESCE(SUM(file_size),0) FROM media"
-        )
-        .fetch_one(pool)
-        .await?;
-
-    Ok(LibraryStats {
-        total_media,
-        total_images,
-        total_videos,
-        total_favorites,
-        total_tags,
-        total_size,
-    })
-}
-
 pub async fn save_ai_analysis(
     pool: &SqlitePool,
 
@@ -1069,42 +1106,134 @@ pub async fn apply_ai_category(
 #[derive(Debug, Clone)]
 pub struct CategoryCount {
 
+    pub id: i64,
+
     pub name: String,
 
     pub count: i64,
 }
 
-pub async fn get_category_counts(
-    pool: &SqlitePool,
-) -> Result<Vec<CategoryCount>> {
+pub async fn get_category_counts(pool: &SqlitePool) -> Result<Vec<CategoryCount>> {
+    let rows = sqlx::query_as::<_, (i64, String, i64)>(
+        r#"
+        SELECT
+            c.id,
+            c.name,
+            COUNT(f.id) AS nb
+        FROM categories c
+        LEFT JOIN media_categories mc ON mc.category_id = c.id
+        LEFT JOIN media m ON m.id = mc.media_id
+        LEFT JOIN folders f ON f.id = m.folder_id AND f.enabled = 1
+        GROUP BY c.id, c.name
+        HAVING COUNT(f.id) > 0
+        ORDER BY c.name COLLATE NOCASE
+        "#,
+    )
+        .fetch_all(pool)
+        .await?;
 
-    let rows = sqlx::query_as::<_,
-        (String, i64)
+    Ok(rows
+        .into_iter()
+        .map(|r| CategoryCount { id: r.0, name: r.1, count: r.2 })
+        .collect())
+}
+pub async fn get_unanalyzed_media_in_folder(
+    pool: &SqlitePool,
+    folder_id: i64,
+    limit: i64,
+) -> Result<Vec<MediaFile>> {
+
+    let rows = sqlx::query_as::<
+        _,
+        (
+            i64,
+            String,
+            String,
+            String,
+            String,
+            i64,
+        )
     >(
         r#"
         SELECT
-            c.name,
-            COUNT(mc.media_id)
+            m.id,
+            m.path,
+            m.filename,
+            m.extension,
+            m.media_type,
+            m.folder_id,
+            m.black_and_white
+        FROM media m
 
-        FROM categories c
+        WHERE m.folder_id = ?1
 
-        LEFT JOIN media_categories mc
-            ON mc.category_id = c.id
+            AND NOT EXISTS (
+                SELECT 1
+                FROM ai_analysis ai
+                WHERE ai.media_id = m.id
+            )
 
-        GROUP BY c.id
+        ORDER BY m.id
 
-        ORDER BY c.name
+        LIMIT ?2
         "#
     )
+    .bind(folder_id)
+    .bind(limit)
     .fetch_all(pool)
-    .await?;
+    .await
+        .with_context(|| format!("folder scan({folder_id})"))?;
 
     Ok(
         rows.into_iter()
-            .map(|r| CategoryCount {
-                name: r.0,
-                count: r.1,
+            .map(|r| MediaFile {
+                id: r.0,
+                path: r.1,
+                filename: r.2,
+                extension: r.3,
+                media_type: r.4,
+                folder_id: r.5,
+                thumbnail_path: None,
+                category_name: None,
+
+                width: None,
+                height: None,
+                duration: None,
+                file_size: None,
+
+                favorite: false,
+                black_and_white: false,
+                has_ai_analysis: false,
+
             })
             .collect()
     )
+}
+pub async fn reindex_media(pool: &SqlitePool, media_id: i64) -> Result<()> {
+    sqlx::query("DELETE FROM media_fts WHERE rowid = ?1")
+        .bind(media_id)
+        .execute(pool)
+        .await
+        .with_context(|| format!("reindex_media({media_id}) : suppression dans media_fts"))?;
+
+    sqlx::query(
+        r#"
+        INSERT INTO media_fts(rowid, filename, description, tags)
+        SELECT m.id, m.filename,
+            COALESCE((SELECT CASE WHEN json_valid(ai.raw_json)
+                                  THEN json_extract(ai.raw_json, '$.description') END
+                      FROM ai_analysis ai WHERE ai.media_id = m.id
+                      ORDER BY ai.rowid DESC LIMIT 1), ''),
+            COALESCE((SELECT group_concat(je.value, ' ')
+                      FROM json_each((SELECT ai.raw_json FROM ai_analysis ai
+                                      WHERE ai.media_id = m.id AND json_valid(ai.raw_json)
+                                      ORDER BY ai.rowid DESC LIMIT 1), '$.tags') je), '')
+        FROM media m WHERE m.id = ?1
+        "#,
+    )
+        .bind(media_id)
+        .execute(pool)
+        .await
+        .with_context(|| format!("reindex_media({media_id}) : insertion dans media_fts"))?;
+    Ok(())
 }

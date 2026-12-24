@@ -87,5 +87,12 @@ pub const FOLDERS_PANEL_CSS: &str = r#"
 
     border-left: 4px solid #ef4444;
 }
+.folder-button-warning {
+    color: #ff9800;
+    font-weight: bold;
+}
 
+.folder-button-disabled {
+    display: none;
+}
 "#;

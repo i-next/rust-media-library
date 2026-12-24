@@ -10,6 +10,11 @@ pub mod panel;
 pub mod folders_panel;
 pub mod scan_panel;
 pub mod theme;
+pub mod top_panel;
+pub mod bottom_panel;
+pub mod meta_data_view;
+pub mod ai_analyse_result;
+pub mod header_panel;
 
 use std::sync::LazyLock;
 
@@ -18,7 +23,7 @@ use std::sync::LazyLock;
 pub static APP_CSS: LazyLock<String> =
     LazyLock::new(|| {
         format!(
-            "{}{}{}{}{}{}{}{}{}{}{}{}{}",
+            "{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
             theme::THEME_CSS,
             layout::LAYOUT_CSS,
             sidebar::SIDEBAR_CSS,
@@ -32,5 +37,10 @@ pub static APP_CSS: LazyLock<String> =
             folders_panel::FOLDERS_PANEL_CSS,
             statistics_panel::STATISTICS_PANEL_CSS,
             scan_panel::SCAN_PANEL_CSS,
+            top_panel::TOP_PANEL_CSS,
+            bottom_panel::BOTTOM_PANEL_CSS,
+            meta_data_view::META_DATA_VIEW,
+            ai_analyse_result::AI_ANALYSE_RESULT,
+            header_panel::HEADER_PANEL,
         )
     });
