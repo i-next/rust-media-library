@@ -9,7 +9,7 @@ pub const THEME_CSS: &str = r#"
 
     /* Miniatures */
 
-    --thumb-size: 180px;
+    --thumb-size: 130px;
 
     /* Couleurs */
 

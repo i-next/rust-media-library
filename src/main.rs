@@ -17,6 +17,7 @@ mod models;
 mod services;
 mod ui;
 mod ai;
+mod watcher;
 
 fn main() {
 

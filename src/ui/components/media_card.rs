@@ -1,6 +1,7 @@
 use dioxus::prelude::*;
 use crate::models::media::MediaFile;
-
+use crate::watcher::*;
+use crate::app_state::SELECTED_MEDIA;
 #[derive(Props, Clone, PartialEq)]
 pub struct MediaCardProps {
 
@@ -15,7 +16,8 @@ pub struct MediaCardProps {
 pub fn MediaCard(
     props: MediaCardProps,
 ) -> Element {
-
+    MEDIA();
+    AI_ANALYSIS();
     let media =
         props.media.clone();
 
@@ -91,6 +93,10 @@ pub fn MediaCard(
                             .as_ref()
                             .unwrap()
                     ),
+                    onclick: {
+                        let id = media.id;
+                        move |_| *SELECTED_MEDIA.write() = Some(id)
+                    },
                     class: "media-card-image",
                 }
 
@@ -125,7 +131,7 @@ pub fn MediaCard(
 
                     class: "media-card-extension",
 
-                    "{media.extension}"
+                    "{media.extension} {media.id}"
                 }
             }
         }

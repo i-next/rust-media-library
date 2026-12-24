@@ -2,6 +2,7 @@ use dioxus::prelude::*;
 
 use crate::models::media::MediaFile;
 use crate::ui::components::media_card::MediaCard;
+use crate::{app_state::AppState, database::sqlite, watcher::*};
 
 #[derive(Props, Clone, PartialEq)]
 pub struct MediaGridProps {
@@ -30,7 +31,7 @@ fn media_matches_filters(
     selected_tag: &Option<String>,
     favorites_only: bool,
 ) -> bool {
-
+    MEDIA();
     let search =
         search_text.to_lowercase();
 
@@ -86,10 +87,26 @@ fn media_matches_filters(
 pub fn MediaGrid(
     props: MediaGridProps,
 ) -> Element {
-
+    let pool = use_context::<AppState>().pool;
+    FOLDERS();
+    AI_ANALYSIS();
+    let taille_res = use_resource(move || {
+        let pool = pool.clone();
+        async move {
+            SETTINGS(); // relit quand settings change
+            sqlite::get_setting(&pool, "thumbnail_size")
+            .await
+            .and_then(|v| v.parse::<u32>().ok())
+            .unwrap_or(256)
+        }
+    });
+    let taille = taille_res().unwrap_or(256);
     rsx! {
 
         div {
+            style: format!(
+                "--thumb-size:{taille}px;"
+            ),
             class: if props.view_mode == "list" {
                 "media-list"
             } else {

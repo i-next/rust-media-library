@@ -1,10 +1,11 @@
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, sqlx::FromRow)]
 pub struct MediaFile {
+    pub id: i64,
     pub path: String,
     pub filename: String,
     pub extension: String,
     pub media_type: String,
-
+    pub folder_id: i64,
     pub thumbnail_path: Option<String>,
 
     pub file_size: Option<u64>,
@@ -14,10 +15,12 @@ pub struct MediaFile {
     pub duration: Option<f64>,
     pub favorite: bool,
 
-    pub id: i64,
+
 
     pub has_ai_analysis: bool,
 
     pub category_name: Option<String>,
+
+    pub black_and_white: bool,
 
 }

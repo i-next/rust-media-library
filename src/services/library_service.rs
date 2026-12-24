@@ -16,21 +16,21 @@ pub struct ScanProgress {
 pub async fn rescan_library(
     pool: &SqlitePool,
     folder: &str,
-    mut on_progress: impl FnMut(usize, usize),
+    folder_id: &i64,
 ) -> Result<()> {
-    println!("Début du scan : {}", folder);
+    println!("Début du scan de rescan library: {}", folder);
 
-    let medias = scan_folder(folder);
+    let medias = scan_folder(folder, folder_id);
 
-    println!("{} médias trouvés", medias.len());
+
 
     let total = medias.len();
-
+    println!("{} médias trouvés", total);
     for (index, media) in medias.iter().enumerate() {
-        on_progress(index + 1, total);
-        tokio::task::yield_now().await;
-        sqlite::insert_media(pool, media).await?;
 
+        sqlite::insert_media(pool, media, folder_id).await?;
+        println!("media index: {}",index);
+        println!("media type: {}", media.media_type);
         if media.media_type == "image" {
             let start_thumb = Instant::now();
             match thumbnails::generate_thumbnail(&media.path) {
@@ -62,22 +62,21 @@ pub async fn rescan_library(
             }
         }
     }
-    let deleted = sqlite::delete_missing_media(pool).await?;
+    /* let deleted = sqlite::delete_missing_media(pool).await?;
 
-    println!("{} fichiers supprimés de l'index", deleted);
+    println!("{} fichiers supprimés de l'index", deleted);*/
     println!("Scan terminé");
 
     Ok(())
 }
 pub async fn rescan_all_folders(
     pool: &SqlitePool,
-    mut on_progress: impl FnMut(usize, usize),
 ) -> Result<()> {
     let folders = sqlite::get_folders(pool).await?;
 
     for folder in folders {
         if folder.enabled {
-            rescan_library(pool, &folder.path, &mut on_progress).await?;
+            rescan_library(pool, &folder.path, &folder.id).await?;
         }
     }
 

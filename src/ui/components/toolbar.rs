@@ -53,13 +53,13 @@ pub fn Toolbar(
 
     rsx! {
 
-        div {
+        /* div { */
 
-            class: "toolbar",
+            /* class: "toolbar", */
 
-            div {
+           /*  div { */
 
-                class: "toolbar-row",
+                /* class: "toolbar-row", */
 
                 span {
                     "Trier par :"
@@ -136,13 +136,8 @@ pub fn Toolbar(
                         },
                     }
 
-                    "Favoris uniquement"
+                    "⭐"
                 }
-            }
-
-            div {
-
-                class: "toolbar-row",
 
                 input {
 
@@ -169,7 +164,7 @@ pub fn Toolbar(
                         }
                     },
                 }
-            }
+            /* } */
 
             details {
 
@@ -177,7 +172,7 @@ pub fn Toolbar(
 
                 summary {
 
-                    "🤖 Catégories"
+                    "🔖 Cat"
                 }
 
                 for category in &props.categories {
@@ -241,17 +236,17 @@ pub fn Toolbar(
                 },
 
                 option {
-                    value: "140",
+                    value: "100",
                     "Petit"
                 }
 
                 option {
-                    value: "180",
+                    value: "140",
                     "Moyen"
                 }
 
                 option {
-                    value: "240",
+                    value: "200",
                     "Grand"
                 }
 
@@ -261,7 +256,7 @@ pub fn Toolbar(
                 }
             }
 
-            select {
+            /* select {
 
                 class: "toolbar-select",
 
@@ -281,7 +276,7 @@ pub fn Toolbar(
                 option { value:"180", "Sidebar étroite" }
                 option { value:"220", "Sidebar normale" }
                 option { value:"280", "Sidebar large" }
-            }
+            } */
 
             select {
 
@@ -312,6 +307,6 @@ pub fn Toolbar(
                     "📄 Liste"
                 }
             }
-        }
-    }
+         }
+   /* } */
 }
