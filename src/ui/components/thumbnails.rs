@@ -18,9 +18,8 @@ pub fn Thumbnails() -> Element {
     let selected_media = use_signal(|| None::<MediaFile>);
     let pool = state.pool.clone();
     let pool_for_medias = pool.clone();
-    let pool_for_tag_search = pool.clone();
-    /*let refresh_counter = use_signal(|| 0u64);*/
-    let selected_tag = use_signal(|| None::<String>);
+    /*let pool_for_tag_search = pool.clone();
+    let selected_tag = use_signal(|| None::<String>);*/
     let show_favorites = use_signal(|| false);
     let current_analysis = use_signal(|| None::<VisionAnalysis>);
     let view_mode = use_signal(|| "grid".to_string());
@@ -107,7 +106,7 @@ pub fn Thumbnails() -> Element {
 
 
 
-    let tag_matches = use_resource(move || {
+    /*let tag_matches = use_resource(move || {
 
         let pool =
             pool_for_tag_search.clone();
@@ -139,7 +138,7 @@ pub fn Thumbnails() -> Element {
             .read_unchecked()
             .as_ref()
             .cloned()
-            .unwrap_or_default();
+            .unwrap_or_default();*/
 
     rsx! {
         div {
@@ -152,9 +151,9 @@ pub fn Thumbnails() -> Element {
             Some(Ok(_)) => rsx! {
                 MediaGrid {
                     medias: medias_filtered.clone(),
-                    tagged_paths: tagged_paths.clone(),
+                    /*tagged_paths: tagged_paths.clone(),*/
                     search_text: search_text(),
-                    selected_tag: selected_tag(),
+                    /*selected_tag: selected_tag(),*/
                     favorites_only: show_favorites(),
                     selected_media: selected_media(),
                     on_select: select_media,

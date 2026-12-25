@@ -143,136 +143,21 @@ pub fn generate_thumbnail(image_path: &str) -> Result<String> {
 
 
 
-/* use anyhow::Result;
-use fast_image_resize::{
-    images::Image, FilterType, PixelType, ResizeAlg, ResizeOptions, Resizer,
-};
-use image::{
-    codecs::jpeg::JpegEncoder, metadata::Orientation, DynamicImage, ExtendedColorType,
-    ImageDecoder, ImageReader, RgbImage,
-};
-use std::{fs::File, io::BufWriter, path::Path};
+pub fn format_file_size(size: u64) -> String {
 
-use crate::services::storage_service;
+    const KB: f64 = 1024.0;
+    const MB: f64 = KB * 1024.0;
+    const GB: f64 = MB * 1024.0;
 
-const THUMB_HEIGHT: u32 = 320;
-const JPEG_QUALITY: u8 = 80;
+    let size_f = size as f64;
 
-pub fn generate_thumbnail(image_path: &str) -> Result<String> {
-    let source = Path::new(image_path);
-    let thumbnail_path = storage_service::image_thumbnail_path(image_path);
-
-    // On teste l'existence avant tout le reste
-    if thumbnail_path.exists() {
-        return Ok(thumbnail_path.to_string_lossy().to_string());
-    }
-    storage_service::ensure_parent(&thumbnail_path)?;
-
-    // Décodage + lecture de l'orientation EXIF
-    let mut decoder = ImageReader::open(source)?
-        .with_guessed_format()?
-        .into_decoder()?;
-    let orientation = decoder.orientation()?;
-    let rgb: RgbImage = DynamicImage::from_decoder(decoder)?.into_rgb8();
-    let (w, h) = rgb.dimensions();
-
-    // Si l'orientation échange largeur/hauteur (portrait), on vise 320 px
-    // sur le côté qui deviendra la hauteur après rotation
-    let swapped = matches!(
-        orientation,
-        Orientation::Rotate90
-            | Orientation::Rotate270
-            | Orientation::Rotate90FlipH
-            | Orientation::Rotate270FlipH
-    );
-    let (dst_w, dst_h) = if swapped {
-        (THUMB_HEIGHT, ((h as f64) * THUMB_HEIGHT as f64 / w as f64).round().max(1.0) as u32)
+    if size_f >= GB {
+        format!("{:.2} Go", size_f / GB)
+    } else if size_f >= MB {
+        format!("{:.2} Mo", size_f / MB)
+    } else if size_f >= KB {
+        format!("{:.2} Ko", size_f / KB)
     } else {
-        (((w as f64) * THUMB_HEIGHT as f64 / h as f64).round().max(1.0) as u32, THUMB_HEIGHT)
-    };
-
-    // Redimensionnement SIMD
-    let src_img = Image::from_vec_u8(w, h, rgb.into_raw(), PixelType::U8x3)?;
-    let mut dst_img = Image::new(dst_w, dst_h, PixelType::U8x3);
-    Resizer::new().resize(
-        &src_img,
-        &mut dst_img,
-        &ResizeOptions::new().resize_alg(ResizeAlg::Convolution(FilterType::Bilinear)),
-    )?;
-
-    // Rotation appliquée sur la petite image (bon marché)
-    let mut thumb = DynamicImage::ImageRgb8(
-        RgbImage::from_raw(dst_w, dst_h, dst_img.into_vec())
-            .ok_or_else(|| anyhow::anyhow!("buffer miniature invalide"))?,
-    );
-    thumb.apply_orientation(orientation);
-
-    // Encodage JPEG qualité 80
-    let writer = BufWriter::new(File::create(&thumbnail_path)?);
-    let mut encoder = JpegEncoder::new_with_quality(writer, JPEG_QUALITY);
-    let rgb_thumb = thumb.to_rgb8();
-    encoder.encode(
-        rgb_thumb.as_raw(),
-        rgb_thumb.width(),
-        rgb_thumb.height(),
-        ExtendedColorType::Rgb8,
-    )?;
-
-    println!("Miniature enregistrée : {}", thumbnail_path.display());
-
-    Ok(thumbnail_path.to_string_lossy().to_string())
-} */
-
-
-/* use anyhow::Result;
-use image::imageops::FilterType;
-use std::path::Path;
-
-use crate::services::storage_service;
-
-pub fn generate_thumbnail(
-    image_path: &str,
-) -> Result<String> {
-
-    let source =
-        Path::new(image_path);
-
-    let thumbnail_path =
-        storage_service::image_thumbnail_path(
-            image_path
-    );
-    storage_service::ensure_parent(
-        &thumbnail_path
-    )?;
-
-    if thumbnail_path.exists() {
-
-        return Ok(
-            thumbnail_path
-                .to_string_lossy()
-                .to_string()
-        );
+        format!("{} octets", size)
     }
-
-    let img =
-        image::open(source)?;
-
-    let new_width = img.width() * 320 / img.height();
-    let thumb = img.resize(new_width, 320, FilterType::Triangle);
-
-
-    thumb.save(
-        &thumbnail_path
-    )?;
-
-    println!(
-        "Miniature enregistrée : {}",
-        thumbnail_path.display()
-    );
-
-    Ok(
-        thumbnail_path
-            .to_string_lossy()
-            .to_string()
-    )
-} */
+}

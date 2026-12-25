@@ -23,4 +23,6 @@ pub struct MediaFile {
 
     pub black_and_white: bool,
 
+    pub has_copy: bool,
+
 }

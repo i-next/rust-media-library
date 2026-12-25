@@ -1,15 +1,11 @@
 use crate::models::folder::WatchedFolder;
 use crate::models::media::MediaFile;
-use crate::models::tag::Tag;
+/*use crate::models::tag::Tag;*/
 use anyhow::Result;
-use base64::Engine as _;
 use sqlx::{SqlitePool, migrate::Migrator, sqlite::SqlitePoolOptions};
 use std::fs;
-use crate::models::tag::TagCount;
-/*use crate::models::library_stats::LibraryStats;
-use crate::services::ai_service::is_allowed_tag;*/
+/*use crate::models::tag::TagCount;*/
 use crate::services::ai_service::normalize_tag;
-/*use std::collections::HashSet;*/
 use std::time::Instant;
 use anyhow::Context as _;
 use colored::Colorize;
@@ -105,19 +101,6 @@ pub async fn insert_media(pool: &SqlitePool, media: &MediaFile, folder_id: &i64)
     Ok(())
 }
 
-
-
-
-
-pub async fn media_count(pool: &SqlitePool) -> Result<i64> {
-    let count: i64 = sqlx::query_scalar("SELECT COUNT(*) FROM media")
-        .fetch_one(pool)
-        .await?;
-
-    Ok(count)
-}
-
-
 pub async fn update_thumbnail(
     pool: &SqlitePool,
     media_path: &str,
@@ -142,30 +125,7 @@ pub async fn update_thumbnail(
     );
     Ok(())
 }
-pub async fn delete_missing_media(pool: &SqlitePool) -> anyhow::Result<u64> {
-    let rows = sqlx::query_scalar::<_, String>("SELECT path FROM media")
-        .fetch_all(pool)
-        .await?;
 
-    let mut deleted = 0;
-
-    for path in rows {
-        if !std::path::Path::new(&path).exists() {
-            sqlx::query("DELETE FROM media_filename_search WHERE path = ?")
-                .bind(&path)
-                .execute(pool)
-                .await?;
-            let result = sqlx::query("DELETE FROM media WHERE path = ?")
-                .bind(&path)
-                .execute(pool)
-                .await?;
-
-            deleted += result.rows_affected();
-        }
-    }
-
-    Ok(deleted)
-}
 pub async fn add_folder(
     pool: &SqlitePool,
     path: &str,
@@ -329,6 +289,7 @@ type MediaRow = (
     i64,            // has_ai_analysis
     Option<String>, // category_name
     i64,            // folder_id
+    i64,            // has_copy
 );
 
 fn fts_query(saisie: &str) -> String {
@@ -385,7 +346,10 @@ pub async fn get_visible_media(
                 ORDER BY c.name
                 LIMIT 1
             ) AS category_name,
-            m.folder_id
+            m.folder_id,
+            EXISTS (
+                SELECT 1 FROM media_copies mcp WHERE mcp.media_id = m.id
+            ) AS has_copy
         FROM media m
         JOIN folders f
             ON f.id = m.folder_id
@@ -446,7 +410,7 @@ pub async fn get_visible_media(
                 has_ai_analysis: r.12 != 0,
                 category_name: r.13,
                 folder_id: r.14,
-
+                has_copy: r.15 != 0,
             })
         })
         .collect::<Result<Vec<_>>>()
@@ -476,6 +440,7 @@ pub async fn get_media_by_id(
             i64,             // has_ai_analysis
             Option<String>,  // category_name
             i64,             // folder_id
+            i64,             // has_copy
         ),
     >(
         r#"
@@ -504,7 +469,10 @@ pub async fn get_media_by_id(
                 JOIN categories c ON c.id = mc.category_id
                 WHERE mc.media_id = m.id
             ) AS category_name,
-            m.folder_id
+            m.folder_id,
+            EXISTS (
+                SELECT 1 FROM media_copies mcp WHERE mcp.media_id = m.id
+            ) AS has_copy
         FROM media m
         WHERE m.id = ?
         "#,
@@ -536,6 +504,7 @@ pub async fn get_media_by_id(
             has_ai_analysis: r.12 != 0,
             category_name: r.13,
             folder_id: r.14,
+            has_copy: r.15 != 0,
         }
     }))
 }
@@ -555,97 +524,7 @@ pub async fn set_folder_enabled(pool: &SqlitePool, path: &str, enabled: bool) ->
 
     Ok(())
 }
-pub async fn search_media(pool: &SqlitePool, query: &str) -> Result<Vec<MediaFile>> {
-    let rows = sqlx::query_as::<
-        _,
-        (
-            String,
-            String,
-            String,
-            String,
-            Option<String>,
-            Option<i64>,
-            Option<i64>,
-            Option<i64>,
-            Option<f64>,
-            i64,
-            i64,
-            i64,
-            i64,
-        ),
-    >(
-        r#"
-        SELECT
-            m.path,
-            m.filename,
-            m.extension,
-            m.media_type,
-            m.thumbnail_path,
-            m.file_size,
-            m.width,
-            m.height,
-            m.duration,
-            m.favorite,
-            m.id,
-            m.folder_id,
-            m.black_and_white,
-            EXISTS (
-                SELECT 1
-                FROM ai_analysis ai
-                WHERE ai.media_id = m.id
-            ) AS has_ai_analysis
 
-        FROM media m
-
-        JOIN media_filename_search s
-            ON s.path = m.path
-
-        WHERE media_filename_search MATCH ?
-
-        ORDER BY m.filename
-        "#
-    )
-    .bind(query)
-    .fetch_all(pool)
-    .await?;
-
-    let current_dir = std::env::current_dir()?;
-
-    Ok(rows
-        .into_iter()
-        .map(|r| {
-            let thumbnail_path =
-                r.4.map(|thumb| current_dir.join(thumb).to_string_lossy().to_string());
-
-            /*let thumbnail_data = thumbnail_path.as_ref().and_then(|path| {
-                std::fs::read(path).ok().map(|bytes| {
-                    format!(
-                        "data:image/jpeg;base64,{}",
-                        base64::engine::general_purpose::STANDARD.encode(bytes)
-                    )
-                })
-            });*/
-
-            MediaFile {
-                id: r.10,
-                path: r.0,
-                filename: r.1,
-                extension: r.2,
-                media_type: r.3,
-                thumbnail_path,
-                file_size: r.5.map(|v| v as u64),
-                width: r.6.map(|v| v as u32),
-                height: r.7.map(|v| v as u32),
-                duration: r.8,
-                favorite: r.9 != 0,
-                has_ai_analysis: r.12 != 0,
-                category_name: None,
-                folder_id: r.10,
-                black_and_white: r.11 != 0,
-            }
-        })
-        .collect())
-}
 
 pub async fn apply_ai_tags(
     pool: &SqlitePool,
@@ -751,7 +630,7 @@ pub async fn set_favorite(pool: &SqlitePool, media_id: i64, favorite: bool) -> R
         .context("set_favorite : échec de la mise à jour")?;
     Ok(())
 }
-pub async fn add_tag(
+/*pub async fn add_tag(
     pool: &SqlitePool,
     name: &str,
 ) -> Result<()> {
@@ -955,6 +834,8 @@ pub async fn get_tag_counts(
             .collect()
     )
 }
+
+ */
 pub async fn save_ai_analysis(
     pool: &SqlitePool,
 
@@ -1026,26 +907,65 @@ pub async fn get_setting(
     .ok()
     .flatten()
 }
-pub async fn set_setting(
-    pool: &SqlitePool,
-    key: &str,
-    value: &str,
-) -> anyhow::Result<()> {
+
+/// Écrit un réglage (le crée s'il n'existe pas encore). Inutile si tu l'as déjà.
+pub async fn set_setting(pool: &SqlitePool, key: &str, value: &str) -> Result<()> {
+    sqlx::query(
+        "INSERT INTO settings (key, value) VALUES (?1, ?2)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value",
+    )
+        .bind(key)
+        .bind(value)
+        .execute(pool)
+        .await
+        .with_context(|| format!("set_setting({key})"))?;
+    Ok(())
+}
+
+/// Enregistre qu'un média a été copié dans un dossier (idempotent).
+pub async fn record_media_copy(pool: &SqlitePool, media_id: i64, dest_path: &str) -> Result<()> {
+    let mut tx = pool.begin().await?;
+
+    sqlx::query("INSERT OR IGNORE INTO copy_destinations (path) VALUES (?1)")
+        .bind(dest_path)
+        .execute(&mut *tx)
+        .await?;
 
     sqlx::query(
         r#"
-        INSERT INTO settings (key, value)
-        VALUES (?, ?)
-        ON CONFLICT(key)
-        DO UPDATE SET value = excluded.value
-        "#
+        INSERT INTO media_copies (media_id, destination_id)
+        SELECT ?1, id FROM copy_destinations WHERE path = ?2
+        ON CONFLICT(media_id, destination_id)
+        DO UPDATE SET copied_at = CURRENT_TIMESTAMP
+        "#,
     )
-    .bind(key)
-    .bind(value)
-    .execute(pool)
-    .await?;
+        .bind(media_id)
+        .bind(dest_path)
+        .execute(&mut *tx)
+        .await
+        .with_context(|| format!("record_media_copy({media_id}, {dest_path})"))?;
 
+    tx.commit().await?;
     Ok(())
+}
+
+/// Dossiers dans lesquels ce média a déjà été copié, du plus récent au plus ancien.
+pub async fn get_media_copy_destinations(pool: &SqlitePool, media_id: i64) -> Result<Vec<String>> {
+    let rows = sqlx::query_as::<_, (String,)>(
+        r#"
+        SELECT d.path
+        FROM media_copies mc
+        JOIN copy_destinations d ON d.id = mc.destination_id
+        WHERE mc.media_id = ?1
+        ORDER BY mc.copied_at DESC, d.path
+        "#,
+    )
+        .bind(media_id)
+        .fetch_all(pool)
+        .await
+        .with_context(|| format!("get_media_copy_destinations({media_id})"))?;
+
+    Ok(rows.into_iter().map(|r| r.0).collect())
 }
 
 pub async fn apply_ai_category(
@@ -1152,6 +1072,7 @@ pub async fn get_unanalyzed_media_in_folder(
             String,
             String,
             i64,
+            i64,
         )
     >(
         r#"
@@ -1204,7 +1125,7 @@ pub async fn get_unanalyzed_media_in_folder(
                 favorite: false,
                 black_and_white: false,
                 has_ai_analysis: false,
-
+                has_copy: false,
             })
             .collect()
     )

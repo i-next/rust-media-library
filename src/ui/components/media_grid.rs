@@ -9,11 +9,11 @@ pub struct MediaGridProps {
 
     pub medias: Vec<MediaFile>,
 
-    pub tagged_paths: Vec<String>,
+    /*pub tagged_paths: Vec<String>,*/
 
     pub search_text: String,
 
-    pub selected_tag: Option<String>,
+    /*pub selected_tag: Option<String>,*/
 
     pub favorites_only: bool,
 
@@ -27,12 +27,12 @@ pub struct MediaGridProps {
 fn media_matches_filters(
     media: &MediaFile,
     search_text: &str,
-    tagged_paths: &[String],
-    selected_tag: &Option<String>,
+    /*tagged_paths: &[String],
+    selected_tag: &Option<String>,*/
     favorites_only: bool,
 ) -> bool {
     MEDIA();
-    let search =
+    /*let search =
         search_text.to_lowercase();
 
     let matches_name =
@@ -55,19 +55,19 @@ fn media_matches_filters(
 
         media.extension
             .to_lowercase()
-            .contains(&search);
+            .contains(&search);*/
 
-    let matches_tag =
-        tagged_paths.contains(&media.path);
+    /*let matches_tag =
+        tagged_paths.contains(&media.path);*/
 
-    let matches_search =
-        matches_name || matches_tag;
+    /*let matches_search =
+        matches_name || matches_tag;*/
 
     let matches_favorite =
         !favorites_only
         || media.favorite;
 
-    let matches_selected_tag =
+    /*let matches_selected_tag =
 
         selected_tag.is_none()
 
@@ -75,13 +75,13 @@ fn media_matches_filters(
 
         tagged_paths.contains(
             &media.path
-        );
+        );*/
 
-    matches_search
-        &&
+    /*matches_search
+        &&*/
     matches_favorite
-        &&
-    matches_selected_tag
+        /*&&
+    matches_selected_tag*/
 }
 #[component]
 pub fn MediaGrid(
@@ -122,9 +122,9 @@ pub fn MediaGrid(
 
                         &props.search_text,
 
-                        &props.tagged_paths,
+                       /* &props.tagged_paths,
 
-                        &props.selected_tag,
+                        &props.selected_tag,*/
 
                         props.favorites_only,
                     )

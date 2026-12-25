@@ -16,24 +16,7 @@ pub struct StatisticsPanelProps {
     pub total_size: i64,
 }
 
-fn format_file_size(size: u64) -> String {
 
-    const KB: f64 = 1024.0;
-    const MB: f64 = KB * 1024.0;
-    const GB: f64 = MB * 1024.0;
-
-    let size_f = size as f64;
-
-    if size_f >= GB {
-        format!("{:.2} Go", size_f / GB)
-    } else if size_f >= MB {
-        format!("{:.2} Mo", size_f / MB)
-    } else if size_f >= KB {
-        format!("{:.2} Ko", size_f / KB)
-    } else {
-        format!("{} octets", size)
-    }
-}
 
 #[component]
 pub fn StatisticsPanel(
