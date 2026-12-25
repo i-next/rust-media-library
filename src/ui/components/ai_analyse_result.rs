@@ -17,7 +17,6 @@ pub fn AiAnalyseResult(
     let media_id = use_memo(move || media().id.clone());
     let path = use_memo(move || media().path.clone());
     let media_type = use_memo(move || media().media_type.clone());
-    let media_favorite = use_memo(move || media().favorite.clone());
     let pool = use_context::<AppState>().pool;
     let pool_lecture = pool.clone();
     let pool_fav = pool.clone();
@@ -30,7 +29,6 @@ pub fn AiAnalyseResult(
         async move {
             AI_ANALYSIS(); // relit quand la table ai_analysis change
             let id = media_id(); // relit quand la sélection change
-
             match ai_repository::get_analysis_json(&pool, id).await {
                 Ok(opt) => opt.and_then(|a| serde_json::to_value(&a).ok()),
                 Err(e) => {
@@ -77,7 +75,6 @@ pub fn AiAnalyseResult(
     };
     let description = v["description"].as_str().unwrap_or("");
     let categorie = v["category"].as_str().unwrap_or("-");
-    let noir_blanc = if v["black_and_white"].as_bool().unwrap_or(false) { "Oui" } else { "Non" };
 
     let tags: Vec<String> = v["tags"]
         .as_array()

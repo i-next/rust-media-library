@@ -7,3 +7,4 @@ pub mod storage_service;
 pub mod thumb_protocol;
 pub mod cleaning;
 pub mod metadata_service;
+pub mod copy_service;

@@ -2,6 +2,7 @@ use dioxus::prelude::*;
 use crate::models::media::MediaFile;
 use crate::watcher::*;
 use crate::app_state::SELECTED_MEDIA;
+use crate::services::thumbnails::format_file_size;
 #[derive(Props, Clone, PartialEq)]
 pub struct MediaCardProps {
 
@@ -20,7 +21,7 @@ pub fn MediaCard(
     AI_ANALYSIS();
     let media =
         props.media.clone();
-
+    let file_size = format_file_size(media.file_size.unwrap_or(0));
     rsx! {
 
         div {
@@ -63,7 +64,15 @@ pub fn MediaCard(
                 }
             },
             class: "media-card-thumbnail",
-            if media.has_ai_analysis {
+            div { class: "media-card-badges",
+                if media.has_ai_analysis {
+                    span { class: "media-card-badge", title: "Analysé par l'IA", "🤖" }
+                }
+                if media.has_copy {
+                    span { class: "media-card-badge", title: "Déjà copié dans un dossier", "📥" }
+                }
+            }
+            /*if media.has_ai_analysis {
 
                 div {
 
@@ -71,7 +80,7 @@ pub fn MediaCard(
 
                     "🤖"
                 }
-            }
+            }*/
 
             if media.favorite {
 
@@ -82,8 +91,11 @@ pub fn MediaCard(
                     "⭐"
                 }
             }
+            /*if media.has_copy {
+                span { class: "<media-card-ai>", title: "Déjà copié dans un dossier", "📥" }
+            }*/
 
-            if let Some(path) =
+            if let Some(_path) =
                 &media.thumbnail_path
             {
                 img {
@@ -131,7 +143,7 @@ pub fn MediaCard(
 
                     class: "media-card-extension",
 
-                    "{media.extension} {media.id}"
+                    "{media.extension} {file_size}"
                 }
             }
         }

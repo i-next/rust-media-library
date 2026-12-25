@@ -95,6 +95,7 @@ fn create_media(path: &Path, folder_id: &i64) -> Option<MediaFile> {
         has_ai_analysis: false,
         category_name: None,
         black_and_white: false,
+        has_copy: false,
     })
 }
 fn get_video_duration(path: &Path) -> Option<f64> {

@@ -15,3 +15,4 @@ pub mod meta_data_view;
 pub mod ai_analyse_result;
 pub mod preview_image;
 pub mod categories_panel;
+pub mod copy_to_folder;

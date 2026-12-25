@@ -3,6 +3,7 @@ use std::path::Path;
 
 use crate::models::media::MediaFile;
 use crate::services::metadata_service::read_image_metadata;
+use crate::ui::components::copy_to_folder::CopyToFolder;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum MetaTab {
@@ -10,6 +11,7 @@ enum MetaTab {
     Exif,
     Prompt,
     GPS,
+    Copy,
 }
 
 impl MetaTab {
@@ -19,6 +21,7 @@ impl MetaTab {
             MetaTab::Exif => "Exif",
             MetaTab::Prompt => "Prompt",
             MetaTab::GPS => "GPS",
+            MetaTab::Copy => "Copie",
         }
     }
 }
@@ -185,6 +188,7 @@ pub fn MetadataView(media: ReadOnlySignal<MediaFile>) -> Element {
     if gps.is_some() {
         tabs.push(MetaTab::GPS);
     }
+    tabs.push(MetaTab::Copy);
 
     let actif = if tabs.contains(&onglet()) { onglet() } else { tabs[0] };
 
@@ -243,15 +247,42 @@ pub fn MetadataView(media: ReadOnlySignal<MediaFile>) -> Element {
                         },
                         MetaTab::GPS => rsx! {
                             if let Some((lat, lon)) = gps {
-                                div { class: "exif-row",
-                                    span { class: "exif-name", "Latitude" }
-                                    span { class: "exif-value", "{lat:.5}" }
-                                }
-                                div { class: "exif-row",
-                                    span { class: "exif-name", "Longitude" }
-                                    span { class: "exif-value", "{lon:.5}" }
+                                {
+                                    // Demi-largeur de la zone affichée, en degrés (0.005 ≈ 1 km de large)
+                                    let d = 0.005;
+                                    let url = format!(
+                                        "https://www.openstreetmap.org/export/embed.html?bbox={:.6}%2C{:.6}%2C{:.6}%2C{:.6}&layer=mapnik&marker={:.6}%2C{:.6}",
+                                        lon - d, lat - d, lon + d, lat + d, lat, lon
+                                    );
+                                    let lien = format!(
+                                        "https://www.openstreetmap.org/?mlat={lat:.6}&mlon={lon:.6}#map=16/{lat:.6}/{lon:.6}"
+                                    );
+                                    rsx! {
+                                        div { class: "exif-row",
+                                            span { class: "exif-name", "Coordonnées" }
+                                            span { class: "exif-value", "{lat:.5}, {lon:.5}" }
+                                        }
+                                        iframe {
+                                            class: "gps-map",
+                                            src: "{url}",
+                                            title: "Carte OpenStreetMap",
+                                            "loading": "lazy",
+                                        }
+                                        button {
+                                            class: "toolbar-button",
+                                            onclick: move |_| {
+                                                if let Err(e) = open::that(&lien) {
+                                                    eprintln!("ouverture du navigateur : {e}");
+                                                }
+                                            },
+                                            "🌍 Ouvrir dans le navigateur"
+                                        }
+                                    }
                                 }
                             }
+                        },
+                        MetaTab::Copy => rsx! {
+                            CopyToFolder { media }
                         },
                     }
                 }

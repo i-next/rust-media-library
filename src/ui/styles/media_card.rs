@@ -31,42 +31,35 @@ pub const MEDIA_CARD_CSS: &str = r#"
     z-index: 20;
 }
 
-.media-card-ai {
-
+/* Badges en haut à gauche : alignés côte à côte */
+.media-card-badges {
     position: absolute;
-
     top: 8px;
-
     left: 8px;
-
     z-index: 20;
-
-    background: none;
-
-    color: white;
-
-    padding: 4px 8px;
-
-    border-radius: 20px;
-
-    font-size: 16px;
+    display: flex;
+    align-items: center;
+    gap: 2px;
 }
 
-.media-card-favorite {
-
-    position: absolute;
-
-    top: 8px;
-
-    right: 8px;
-
+.media-card-badge {
+    padding: 4px;
+    font-size: 16px;
+    line-height: 1;
     background: none;
+    color: white;
+}
 
-    padding: 4px 8px;
-
-    border-radius: 20px;
-
+/* Favori : même taille, même hauteur de ligne, donc même alignement vertical */
+.media-card-favorite {
+    position: absolute;
+    top: 8px;
+    right: 8px;
     z-index: 20;
+    padding: 4px;
+    font-size: 16px;
+    line-height: 1;
+    background: none;
 }
 
 
