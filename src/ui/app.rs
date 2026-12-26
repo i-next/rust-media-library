@@ -5,7 +5,7 @@ use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use crate::ai::models::VisionAnalysis;
 use crate::ai::analysis_service::AnalysisService;*/
 use crate::ui::styles::APP_CSS;
-use crate::ui::components::{top_panel::TopPanel, header_panel::HeaderPanel, bottom_panel::BottomPanel};
+use crate::ui::components::{top_panel::TopPanel, header_panel::HeaderPanel, bottom_panel::BottomPanel, scan_modal::ScanModal};
 use crate::{app_state::AppState, watcher};
 
 #[component]
@@ -63,7 +63,8 @@ pub fn App() -> Element {
             style: "height: {bottom_height}px;",
             BottomPanel {}
             }
-        }        
+        }
+        ScanModal {}
     } 
 }
 
