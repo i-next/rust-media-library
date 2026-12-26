@@ -43,10 +43,10 @@ pub async fn init_database() -> Result<SqlitePool> {
 
     Ok(pool)
 }
-pub async fn insert_media(pool: &SqlitePool, media: &MediaFile, folder_id: &i64) -> Result<()> {
-    println!("Media filename: {}", media.filename);
+pub async fn insert_media(pool: &SqlitePool, media: &MediaFile, folder_id: &i64) -> Result<bool> {
     let start_insert_bdd = Instant::now();
-    let result = sqlx::query(
+
+    let res = sqlx::query(
         r#"
         INSERT OR IGNORE INTO media (
             path,
@@ -58,47 +58,37 @@ pub async fn insert_media(pool: &SqlitePool, media: &MediaFile, folder_id: &i64)
             height,
             duration,
             favorite,
-            folder_id,
-            black_and_white
+            folder_id
         )
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         "#,
     )
-    .bind(&media.path)
-    .bind(&media.filename)
-    .bind(&media.extension)
-    .bind(&media.media_type)
-    .bind(media.file_size.map(|v| v as i64))
-    .bind(media.width.map(|v| v as i64))
-    .bind(media.height.map(|v| v as i64))
-    .bind(media.duration)
-    .bind(media.favorite)
-    .bind(folder_id)
-    .bind(media.black_and_white)
-    .execute(pool)
-    .await;
-    match result {
-        Ok(res) => {
-            if res.rows_affected() == 0 {
-                eprintln!("INSERT ignoré (duplicate)");
-            } else {
-                eprintln!("INSERT media ok");
-            }
-        }
-        Err(e) => {
-            if let sqlx::Error::Database(db_err) = &e {
-                eprintln!("Code: {:?}, Message: {}", db_err.code(), db_err.message());
-            } else {
-                eprintln!("Erreur sqlx: {:?}", e);
-            }
-        }
+        .bind(&media.path)
+        .bind(&media.filename)
+        .bind(&media.extension)
+        .bind(&media.media_type)
+        .bind(media.file_size.map(|v| v as i64))
+        .bind(media.width.map(|v| v as i64))
+        .bind(media.height.map(|v| v as i64))
+        .bind(media.duration)
+        .bind(media.favorite)
+        .bind(folder_id)
+        .execute(pool)
+        .await
+        .with_context(|| format!("insert_media({})", media.path))?;
+
+    let inserted = res.rows_affected() > 0;
+    if inserted {
+        println!("INSERT media ok (id {})", res.last_insert_rowid());
+    } else {
+        eprintln!("INSERT ignoré (doublon) : {}", media.path);
     }
-    let duration_insert = start_insert_bdd.elapsed();
+
     println!(
         "Durée insert bdd: {}",
-        format!("{:?}", duration_insert).yellow()
+        format!("{:?}", start_insert_bdd.elapsed()).yellow()
     );
-    Ok(())
+    Ok(inserted)
 }
 
 pub async fn update_thumbnail(

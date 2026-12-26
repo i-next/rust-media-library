@@ -2,8 +2,8 @@ use dioxus::prelude::*;
 use crate::{app_state::AppState, database::sqlite, watcher::SETTINGS, app_state::{BLACK_AND_WHITE_ONLY, SEARCH_TEXT}};
 use crate::app_state::FAVORITE;
 use crate::database::sqlite::get_setting;
-use crate::services::library_service;
-
+/*use crate::services::library_service;*/
+use crate::ui::components::scan_modal::start_folder_scan;
 #[component]
 pub fn HeaderPanel() -> Element {
     let pool = use_context::<AppState>().pool;
@@ -55,20 +55,7 @@ pub fn HeaderPanel() -> Element {
                     let pool = pool_for_rescan.clone();
                     move |_| {
                         if let Some(folder) = rfd::FileDialog::new().pick_folder() {
-                            let folder = folder.to_string_lossy().to_string();
-                            let pool = pool.clone();
-                            spawn(async move {
-                                match sqlite::add_folder(&pool, &folder).await {
-                                    Ok(folder_id) => {
-                                        println!("Dossier ajouté : {} (ID : {})", folder, folder_id);
-                                        let _ = library_service::rescan_library(
-                                            &pool, &folder, &folder_id,
-                                        )
-                                        .await;
-                                    }
-                                    Err(e) => eprintln!("Erreur ajout dossier : {}", e),
-                                }
-                            });
+                            start_folder_scan(pool.clone(), folder.to_string_lossy().to_string());
                         }
                     }
                 },
