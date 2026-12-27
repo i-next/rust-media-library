@@ -5,6 +5,7 @@ use std::time::Instant;
 use crate::{
     database::sqlite,
     services::{scan_progress::ScanReporter, scanner::scan_folder, thumbnails, video_thumbnails},
+    watcher::FOLDERS,
 };
 
 pub struct ScanProgress {
@@ -43,7 +44,9 @@ pub async fn rescan_library(
             reporter.info("⏹ Arrêt demandé par l'utilisateur");
             break;
         }
-
+        if (index + 1) % 50 == 0 {
+            *FOLDERS.write() += 1;
+        }
         reporter.info(format!("→ {}", media.filename));
 
         // 1. Insertion en base

@@ -1148,3 +1148,29 @@ pub async fn reindex_media(pool: &SqlitePool, media_id: i64) -> Result<()> {
         .with_context(|| format!("reindex_media({media_id}) : insertion dans media_fts"))?;
     Ok(())
 }
+
+pub async fn get_fully_copied_destinations(pool: &SqlitePool, media_ids: &[i64]) -> Result<Vec<String>> {
+    if media_ids.is_empty() {
+        return Ok(Vec::new());
+    }
+    let ids_json = serde_json::to_string(media_ids)?;
+
+    let rows = sqlx::query_as::<_, (String,)>(
+        r#"
+        SELECT d.path
+        FROM media_copies mc
+        JOIN copy_destinations d ON d.id = mc.destination_id
+        WHERE mc.media_id IN (SELECT value FROM json_each(?1))
+        GROUP BY d.id, d.path
+        HAVING COUNT(DISTINCT mc.media_id) = ?2
+        ORDER BY MAX(mc.copied_at) DESC, d.path
+        "#,
+    )
+        .bind(ids_json)
+        .bind(media_ids.len() as i64)
+        .fetch_all(pool)
+        .await
+        .context("get_fully_copied_destinations")?;
+
+    Ok(rows.into_iter().map(|r| r.0).collect())
+}

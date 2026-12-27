@@ -1,6 +1,8 @@
 use anyhow::{bail, Context, Result};
 use sqlx::SqlitePool;
 use std::path::{Path, PathBuf};
+use std::time::Instant;
+use crate::services::scan_progress::ScanReporter;
 
 use crate::database::sqlite;
 
@@ -131,4 +133,57 @@ pub async fn create_subfolder(root: &str, name: &str) -> Result<PathBuf> {
         Ok(target)
     })
         .await?
+}
+
+pub async fn copy_many(
+    pool: &SqlitePool,
+    items: Vec<(i64, String)>,
+    dest_dir: &str,
+    reporter: ScanReporter,
+) {
+    let started = Instant::now();
+    let total = items.len();
+    reporter.total(total);
+    reporter.info(format!("📂 Destination : {dest_dir}"));
+    reporter.info(format!("{total} média(s) à copier"));
+
+    let (mut copies, mut presents, mut erreurs) = (0usize, 0usize, 0usize);
+    let mut cancelled = false;
+
+    for (i, (id, src)) in items.iter().enumerate() {
+        if reporter.is_cancelled() {
+            cancelled = true;
+            reporter.info("⏹ Arrêt demandé par l'utilisateur");
+            break;
+        }
+
+        let nom = Path::new(src)
+            .file_name()
+            .map(|n| n.to_string_lossy().to_string())
+            .unwrap_or_else(|| src.clone());
+        reporter.info(format!("→ {nom}"));
+
+        let t = Instant::now();
+        match copy_media(pool, *id, src, dest_dir).await {
+            Ok((_, true)) => {
+                copies += 1;
+                reporter.ok(format!("   ✅ copié en {} ms", t.elapsed().as_millis()));
+            }
+            Ok((_, false)) => {
+                presents += 1;
+                reporter.info("   ↷ déjà présent, ignoré");
+            }
+            Err(e) => {
+                erreurs += 1;
+                reporter.error(format!("   ❌ {e:#}"));
+            }
+        }
+        reporter.progress(i + 1);
+    }
+
+    let etat = if cancelled { "Annulé" } else { "Terminé" };
+    reporter.summary(format!(
+        "{etat} — {copies} copié(s), {presents} déjà présent(s), {erreurs} erreur(s) sur {total} média(s) en {:.1} s",
+        started.elapsed().as_secs_f32()
+    ));
 }

@@ -1,15 +1,15 @@
 use dioxus::prelude::*;
 use std::path::Path;
 
-use crate::app_state::AppState;
+use crate::app_state::{AppState, CHECKED_MEDIA, COPY_ROOT, SCAN};
 use crate::database::sqlite;
 use crate::models::media::MediaFile;
 use crate::services::copy_service;
+use crate::ui::components::scan_modal::start_scan;
 use crate::watcher::MEDIA;
 
 const ROOT_KEY: &str = "copy_destination_root";
 
-/// Dernier segment d'un chemin ("D:\\Photos\\Tri" -> "Tri"), ou le chemin entier si besoin.
 fn nom_dossier(chemin: &str) -> String {
     Path::new(chemin)
         .file_name()
@@ -18,10 +18,12 @@ fn nom_dossier(chemin: &str) -> String {
 }
 
 #[component]
-pub fn CopyToFolder(media: ReadOnlySignal<MediaFile>) -> Element {
+pub fn CopyToFolder(
+    medias: ReadOnlySignal<Vec<MediaFile>>,
+    #[props(default = false)] batch: bool,
+) -> Element {
     let pool = use_context::<AppState>().pool.clone();
 
-    let mut root_version = use_signal(|| 0u32);
     let mut copies_version = use_signal(|| 0u32);
     let mut folders_version = use_signal(|| 0u32);
     let mut message = use_signal(|| None::<String>);
@@ -30,24 +32,19 @@ pub fn CopyToFolder(media: ReadOnlySignal<MediaFile>) -> Element {
     let mut new_name = use_signal(String::new);
     let mut new_error = use_signal(|| None::<String>);
 
-    // Efface le message quand on sélectionne un autre média
-    use_effect(move || {
-        let _ = media().id;
-        message.set(None);
-    });
+    // Ids des médias ciblés : ne notifie que si la liste change vraiment
+    let ids_memo = use_memo(move || medias.read().iter().map(|m| m.id).collect::<Vec<i64>>());
 
-    // Dossier racine (réglage)
-    let pool_root = pool.clone();
-    let root = use_resource(move || {
-        let pool = pool_root.clone();
-        let _ = root_version();
-        async move { sqlite::get_setting(&pool, ROOT_KEY).await }
+    // Efface le message quand la sélection change
+    use_effect(move || {
+        let _ = ids_memo();
+        message.set(None);
     });
 
     // Sous-dossiers de la racine
     let subfolders = use_resource(move || {
         let _ = folders_version();
-        let r = root.read().as_ref().cloned().flatten().filter(|s| !s.is_empty());
+        let r = COPY_ROOT();
         async move {
             match r {
                 Some(r) => copy_service::list_subfolders(&r).await.map_err(|e| format!("{e:#}")),
@@ -56,45 +53,60 @@ pub fn CopyToFolder(media: ReadOnlySignal<MediaFile>) -> Element {
         }
     });
 
-    // Dossiers déjà utilisés pour ce média
+    // Dossiers où TOUS les médias ciblés ont déjà été copiés
     let pool_copies = pool.clone();
     let copies = use_resource(move || {
         let pool = pool_copies.clone();
-        let id = media().id;
+        let ids = ids_memo();
         let _ = copies_version();
+        let _ = MEDIA(); // se met à jour après une copie par lot
         async move {
-            sqlite::get_media_copy_destinations(&pool, id)
+            sqlite::get_fully_copied_destinations(&pool, &ids)
                 .await
                 .map_err(|e| format!("{e:#}"))
         }
     });
 
-    // Copie du média dans un dossier
+    // Copie vers un dossier
     let pool_copy = pool.clone();
     let copier = use_callback(move |dest: String| {
         if busy() {
             return;
         }
-        busy.set(true);
-        message.set(None);
-
+        let cibles: Vec<MediaFile> = medias();
+        if cibles.is_empty() {
+            return;
+        }
         let pool = pool_copy.clone();
-        let m = media();
-        spawn(async move {
-            match copy_service::copy_media(&pool, m.id, &m.path, &dest).await {
-                Ok((cible, true)) => {
-                    message.set(Some(format!("✅ Copié : {}", cible.display())));
-                    *MEDIA.write() += 1;
+
+        if batch {
+            // Plusieurs médias : popin de progression avec annulation
+            let items: Vec<(i64, String)> = cibles.iter().map(|m| (m.id, m.path.clone())).collect();
+            let label = dest.clone();
+            start_scan("Copie des médias", label, move |reporter| async move {
+                copy_service::copy_many(&pool, items, &dest, reporter).await;
+            });
+        } else {
+            // Un seul média : message sous le panneau
+            busy.set(true);
+            message.set(None);
+            let m = cibles[0].clone();
+            spawn(async move {
+                match copy_service::copy_media(&pool, m.id, &m.path, &dest).await {
+                    Ok((cible, true)) => {
+                        message.set(Some(format!("✅ Copié : {}", cible.display())));
+                        *MEDIA.write() += 1;
+                    }
+                    Ok((cible, false)) => {
+                        message.set(Some(format!("ℹ️ Déjà présent : {}", cible.display())));
+                        *MEDIA.write() += 1;
+                    }
+                    Err(e) => message.set(Some(format!("❌ {e:#}"))),
                 }
-                Ok((cible, false)) => {
-                    message.set(Some(format!("ℹ️ Déjà présent : {}", cible.display())));
-                    *MEDIA.write() += 1;
-                }
-                Err(e) => message.set(Some(format!("❌ {e:#}"))),
-            }
-            copies_version += 1;
-            busy.set(false);
-        });
+                copies_version += 1;
+                busy.set(false);
+            });
+        }
     });
 
     // Choix / changement du dossier racine
@@ -105,24 +117,22 @@ pub fn CopyToFolder(media: ReadOnlySignal<MediaFile>) -> Element {
             let pool = pool_set.clone();
             spawn(async move {
                 match sqlite::set_setting(&pool, ROOT_KEY, &dir).await {
-                    Ok(()) => root_version += 1,
+                    Ok(()) => *COPY_ROOT.write() = Some(dir),
                     Err(e) => message.set(Some(format!("❌ {e:#}"))),
                 }
             });
         }
     });
 
-    // Fermeture de la popin de création
     let close_new = use_callback(move |_: ()| {
         show_new.set(false);
         new_name.set(String::new());
         new_error.set(None);
     });
 
-    // Création d'un sous-dossier (avec ou sans copie du média)
+    // Création d'un sous-dossier (avec ou sans copie)
     let creer = use_callback(move |copier_apres: bool| {
-        let Some(racine) = root.read().as_ref().cloned().flatten().filter(|s| !s.is_empty())
-        else {
+        let Some(racine) = COPY_ROOT() else {
             return;
         };
         let nom = new_name();
@@ -146,19 +156,33 @@ pub fn CopyToFolder(media: ReadOnlySignal<MediaFile>) -> Element {
     });
 
     // Valeurs d'affichage
-    let root_path = root.read().as_ref().cloned().flatten().filter(|s| !s.is_empty());
+    let root_path = COPY_ROOT();
     let nom_racine = root_path.as_deref().map(nom_dossier).unwrap_or_default();
     let deja: Vec<String> = match &*copies.read() {
         Some(Ok(v)) => v.clone(),
         _ => Vec::new(),
     };
+    let nb = medias.read().len();
+    let occupe = busy() || SCAN.read().running;
 
     rsx! {
         div { class: "copy-panel",
+            if batch {
+                div { class: "copy-batch-header",
+                    span { "📋 {nb} média(s) sélectionné(s)" }
+                    button {
+                        class: "toolbar-button",
+                        title: "Décocher tous les médias et revenir à l'affichage normal",
+                        onclick: move |_| CHECKED_MEDIA.write().clear(),
+                        "✖ Tout désélectionner"
+                    }
+                }
+            }
+
             if let Some(racine) = &root_path {
                 // ---------- Dossier défini : affichage compact ----------
                 div { class: "copy-root",
-                    span { class: "copy-root-path", title: "{racine}", "{racine}" }
+                    span { class: "copy-root-path", title: "{racine}", "📁 {nom_racine}" }
                     button {
                         class: "copy-emoji-btn",
                         title: "Changer le dossier de destination",
@@ -171,11 +195,8 @@ pub fn CopyToFolder(media: ReadOnlySignal<MediaFile>) -> Element {
                         onclick: move |_| show_new.set(true),
                         "📁➕"
                     }
+                }
 
-                }
-                hr {
-                    class: "copy-hr"
-                }
                 match &*subfolders.read() {
                     None => rsx! { p { class: "copy-small", "Lecture…" } },
                     Some(Err(e)) => rsx! { p { class: "error", "{e}" } },
@@ -197,7 +218,7 @@ pub fn CopyToFolder(media: ReadOnlySignal<MediaFile>) -> Element {
                                         button {
                                             class: "copy-emoji-btn",
                                             title: "Copier ici",
-                                            disabled: busy(),
+                                            disabled: occupe,
                                             onclick: move |_| copier.call(chemin_a_copier.clone()),
                                             "📥"
                                         }
@@ -268,8 +289,8 @@ pub fn CopyToFolder(media: ReadOnlySignal<MediaFile>) -> Element {
                             }
                             button {
                                 class: "toolbar-button copy-primary",
-                                disabled: new_name().trim().is_empty() || busy(),
-                                title: "Crée le dossier puis y copie le média sélectionné",
+                                disabled: new_name().trim().is_empty() || occupe,
+                                title: "Crée le dossier puis y copie les médias",
                                 onclick: move |_| creer.call(true),
                                 "Créer et copier"
                             }

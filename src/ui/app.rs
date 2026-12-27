@@ -1,12 +1,10 @@
 use dioxus::prelude::*;
 use sqlx::ConnectOptions; 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
-/*use crate::services::library_service;
-use crate::ai::models::VisionAnalysis;
-use crate::ai::analysis_service::AnalysisService;*/
 use crate::ui::styles::APP_CSS;
 use crate::ui::components::{top_panel::TopPanel, header_panel::HeaderPanel, bottom_panel::BottomPanel, scan_modal::ScanModal};
-use crate::{app_state::AppState, watcher};
+use crate::database::sqlite;
+use crate::{app_state::{AppState, COPY_ROOT}, watcher};
 
 #[component]
 pub fn App() -> Element {
@@ -20,7 +18,16 @@ pub fn App() -> Element {
             pool: SqlitePool::connect_lazy_with(options),
         }
     });
-
+    let pool_boot = state.pool.clone();
+    use_future(move || {
+        let pool = pool_boot.clone();
+        async move {
+            let root = sqlite::get_setting(&pool, "copy_destination_root")
+                .await
+                .filter(|s| !s.is_empty());
+            *COPY_ROOT.write() = root;
+        }
+    });
     watcher::use_surveillance(state.pool.clone());
     
     let mut bottom_height = use_signal(|| 250.0_f64);

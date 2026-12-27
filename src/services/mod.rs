@@ -9,3 +9,4 @@ pub mod cleaning;
 pub mod metadata_service;
 pub mod copy_service;
 pub mod scan_progress;
+pub mod ai_batch_service;

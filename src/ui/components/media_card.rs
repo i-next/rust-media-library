@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 use crate::models::media::MediaFile;
 use crate::watcher::*;
-use crate::app_state::SELECTED_MEDIA;
+use crate::app_state::{SELECTED_MEDIA, COPY_ROOT, CHECKED_MEDIA};
 use crate::services::thumbnails::format_file_size;
 #[derive(Props, Clone, PartialEq)]
 pub struct MediaCardProps {
@@ -22,6 +22,10 @@ pub fn MediaCard(
     let media =
         props.media.clone();
     let file_size = format_file_size(media.file_size.unwrap_or(0));
+    let id = media.id;
+    let can_select = use_memo(move || COPY_ROOT.read().is_some());
+    let checked = use_memo(move || CHECKED_MEDIA.read().contains_key(&id));
+    let media_for_check = media.clone();
     rsx! {
 
         div {
@@ -72,15 +76,6 @@ pub fn MediaCard(
                     span { class: "media-card-badge", title: "Déjà copié dans un dossier", "📥" }
                 }
             }
-            /*if media.has_ai_analysis {
-
-                div {
-
-                    class: "media-card-ai",
-
-                    "🤖"
-                }
-            }*/
 
             if media.favorite {
 
@@ -91,9 +86,6 @@ pub fn MediaCard(
                     "⭐"
                 }
             }
-            /*if media.has_copy {
-                span { class: "<media-card-ai>", title: "Déjà copié dans un dossier", "📥" }
-            }*/
 
             if let Some(_path) =
                 &media.thumbnail_path
@@ -139,11 +131,28 @@ pub fn MediaCard(
                     "{media.filename}" 
                 }
 
-                div {
+                div { class: "media-card-meta",
+                    if can_select() {
+                        input {
+                            class: "media-card-check",
+                            r#type: "checkbox",
+                            checked: checked(),
+                            title: "Sélectionner pour la copie",
+                            onclick: move |e| e.stop_propagation(),
+                            onchange: move |e| {
+                                if e.checked() {
+                                    CHECKED_MEDIA.write().insert(id, media_for_check.clone());
+                                } else {
+                                    CHECKED_MEDIA.write().remove(&id);
+                                }
+                            },
+                        }
+                    }
+                    span {
+                        class: "media-card-extension",
 
-                    class: "media-card-extension",
-
-                    "{media.extension} {file_size}"
+                        "{media.extension} {file_size}"
+                    }
                 }
             }
         }

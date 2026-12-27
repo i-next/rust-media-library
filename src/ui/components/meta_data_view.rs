@@ -282,7 +282,7 @@ pub fn MetadataView(media: ReadOnlySignal<MediaFile>) -> Element {
                             }
                         },
                         MetaTab::Copy => rsx! {
-                            CopyToFolder { media }
+                            CopyToFolder { medias: vec![media()] }
                         },
                     }
                 }

@@ -1,14 +1,14 @@
 use dioxus::prelude::*;
 /*use std::path::Path;*/
 
-use crate::app_state::{AppState, SELECTED_MEDIA};
+use crate::app_state::{AppState, SELECTED_MEDIA, CHECKED_MEDIA};
 use crate::database::sqlite;
-/*use crate::services::metadata_service::read_image_metadata;
-use crate::ui::styles::APP_CSS;*/
 use crate::watcher::MEDIA;
 use crate::ui::components::meta_data_view::MetadataView;
 use crate::ui::components::ai_analyse_result::AiAnalyseResult;
 use crate::ui::components::preview_image::PreviewImage;
+use crate::models::media::MediaFile;
+use crate::ui::components::copy_to_folder::CopyToFolder;
 
 #[component]
 pub fn BottomPanel() -> Element {
@@ -30,15 +30,24 @@ pub fn BottomPanel() -> Element {
 
 
     let media = detail().flatten();
+    let selection: Vec<MediaFile> = CHECKED_MEDIA.read().values().cloned().collect();
 
     rsx! {
-        div { class: "bottom-panel-row",
-            if let Some(media) = &media {
-                PreviewImage{media: media.clone()}
-
-                MetadataView { media: media.clone() }
-
-                AiAnalyseResult { media: media.clone() }
+        if !selection.is_empty() {
+            div { class: "bottom-panel-row",
+                div { class: "batch-copy-panel",
+                    CopyToFolder { medias: selection, batch: true }
+                }
+            }
+        } else {
+            div { class: "bottom-panel-row",
+                if let Some(media) = &media {
+                    PreviewImage{media: media.clone()}
+    
+                    MetadataView { media: media.clone() }
+    
+                    AiAnalyseResult { media: media.clone() }
+                }
             }
         }
     }

@@ -73,4 +73,17 @@ pub const BOTTOM_PANEL_CSS: &str = r#"
         max-height: 6em;   /* Prompt et Workflow défilent dans leur cellule */
         overflow: auto;
     }
+
+    .media-card-meta { display: flex; align-items: center; gap: 6px; }
+    .media-card-check { margin: 0; cursor: pointer; accent-color: #4cc2ff; }
+
+    .batch-copy-panel { flex: 1; min-width: 0; padding: 12px; overflow-y: auto; }
+    .copy-batch-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 10px;
+        font-weight: 600;
+    }
 "#;    
