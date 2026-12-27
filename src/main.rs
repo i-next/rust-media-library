@@ -55,39 +55,56 @@ fn main() {
 
     dioxus::LaunchBuilder::desktop()
         .with_cfg(
-            Config::new().with_custom_protocol("thumb", |request: HttpRequest<Vec<u8>>| {
-                let raw = request.uri().path().trim_start_matches('/');
-                let path = urlencoding::decode(raw)
-                    .map(|p| p.into_owned())
-                    .unwrap_or_default();
+            Config::new()
+                .with_custom_protocol("thumb", |request: HttpRequest<Vec<u8>>| {
+                    let raw = request.uri().path().trim_start_matches('/');
+                    let path = urlencoding::decode(raw)
+                        .map(|p| p.into_owned())
+                        .unwrap_or_default();
 
-            
-                match std::fs::read(&path) {
-                    Ok(bytes) => {
-                        let mime = if path.ends_with(".webp") {
-                            "image/webp"
-                        } else if path.ends_with(".png") {
-                            "image/png"
-                        } else {
-                            "image/jpeg"
-                        };
+                    match std::fs::read(&path) {
+                        Ok(bytes) => {
+                            let mime = if path.ends_with(".webp") {
+                                "image/webp"
+                            } else if path.ends_with(".png") {
+                                "image/png"
+                            } else {
+                                "image/jpeg"
+                            };
 
-                        HttpResponse::builder()
+                            HttpResponse::builder()
+                                .status(200)
+                                .header("Content-Type", mime)
+                                .header("Cache-Control", "max-age=31536000, immutable")
+                                .body(Cow::Owned(bytes))
+                                .unwrap()
+                        }
+                        Err(error) => {
+                            eprintln!("Thumbnail error: {error}");
+                            HttpResponse::builder()
+                                .status(404)
+                                .body(Cow::Owned(Vec::new()))
+                                .unwrap()
+                        }
+                    }
+                })
+                .with_custom_protocol("media", |request: HttpRequest<Vec<u8>>| {
+                    match services::media_protocol::read_media_for_viewer(request.uri().path()) {
+                        Some((bytes, mime)) => HttpResponse::builder()
                             .status(200)
                             .header("Content-Type", mime)
-                            .header("Cache-Control", "max-age=31536000, immutable")
+                            .header("Cache-Control", "no-cache")
                             .body(Cow::Owned(bytes))
-                            .unwrap()
+                            .unwrap(),
+                        None => {
+                            eprintln!("media introuvable : {}", request.uri().path());
+                            HttpResponse::builder()
+                                .status(404)
+                                .body(Cow::Owned(Vec::new()))
+                                .unwrap()
+                        }
                     }
-                    Err(error) => {
-                        eprintln!("Thumbnail error: {error}");
-                        HttpResponse::builder()
-                            .status(404)
-                            .body(Cow::Owned(Vec::new()))
-                            .unwrap()
-                    }
-                }
-            }),
+                }),
         )
         .with_context(app_state)
         .launch(ui::app::App);

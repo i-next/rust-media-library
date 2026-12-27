@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 use sqlx::ConnectOptions; 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use crate::ui::styles::APP_CSS;
-use crate::ui::components::{top_panel::TopPanel, header_panel::HeaderPanel, bottom_panel::BottomPanel, scan_modal::ScanModal};
+use crate::ui::components::{top_panel::TopPanel, header_panel::HeaderPanel, bottom_panel::BottomPanel, scan_modal::ScanModal, image_viewer::ImageViewer};
 use crate::database::sqlite;
 use crate::{app_state::{AppState, COPY_ROOT}, watcher};
 
@@ -72,6 +72,7 @@ pub fn App() -> Element {
             }
         }
         ScanModal {}
+        ImageViewer {}
     } 
 }
 

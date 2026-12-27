@@ -4,6 +4,7 @@ use dioxus::prelude::*;
 /*use crate::services::library_service;*/
 use crate::{database::sqlite};
 use crate::ui::components::media_grid::MediaGrid;
+use crate::ui::components::image_viewer;
 use crate::database::ai_repository;
 use crate::ai::models::VisionAnalysis;
 /*use crate::ai::analysis_service::AnalysisService;*/
@@ -36,9 +37,13 @@ pub fn Thumbnails() -> Element {
         SETTINGS();
         async move {
             MEDIA();
-            sqlite::get_visible_media(&pool, &ids)
+            let result = sqlite::get_visible_media(&pool, &ids)
                 .await
-                .map_err(|e| format!("{e:#}"))
+                .map_err(|e| format!("{e:#}"));
+            if let Ok(list) = &result {
+                image_viewer::set_visible_media(list);
+            }
+            result
         }
     });
 

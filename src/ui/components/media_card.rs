@@ -3,6 +3,7 @@ use crate::models::media::MediaFile;
 use crate::watcher::*;
 use crate::app_state::{SELECTED_MEDIA, COPY_ROOT, CHECKED_MEDIA};
 use crate::services::thumbnails::format_file_size;
+use crate::ui::components::image_viewer::{open_viewer, VISIBLE_MEDIA};
 #[derive(Props, Clone, PartialEq)]
 pub struct MediaCardProps {
 
@@ -26,6 +27,7 @@ pub fn MediaCard(
     let can_select = use_memo(move || COPY_ROOT.read().is_some());
     let checked = use_memo(move || CHECKED_MEDIA.read().contains_key(&id));
     let media_for_check = media.clone();
+    let media_for_open = media.clone();
     rsx! {
 
         div {
@@ -54,17 +56,15 @@ pub fn MediaCard(
                 }
             },
 
-            ondoubleclick: {
-
-                let path =
-                    media.path.clone();
-
-                move |_| {
-
-                    let _ =
-                        open::that(
-                            path.clone()
-                        );
+            ondoubleclick: move |_| {
+                let ouvert = open_viewer(&media_for_open);
+                println!(
+                    "double-clic : {} → visionneur ouvert = {ouvert} (images en liste : {})",
+                    media_for_open.filename,
+                    VISIBLE_MEDIA.peek().len()
+                );
+                if !ouvert {
+                    let _ = open::that(&media_for_open.path);
                 }
             },
             class: "media-card-thumbnail",
