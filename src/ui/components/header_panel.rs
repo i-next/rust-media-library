@@ -56,7 +56,7 @@ pub fn HeaderPanel() -> Element {
             let status = lmstudio_service::fetch_status(LM_URL).await;
             let calme = matches!(&status, LmStatus::Online { loaded, .. } if !loaded.is_empty());
             *LM_STATUS.write() = Some(status);
-            tokio::time::sleep(Duration::from_secs(if calme { 15 } else { 5 })).await;
+            tokio::time::sleep(Duration::from_secs(if calme { 90 } else { 5 })).await;
         }
     });
 

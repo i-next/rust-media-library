@@ -7,6 +7,7 @@ use std::fs;
 use std::path::Path;
 use std::time::Duration;
 use crate::database::sqlite;
+use colored::Colorize;
 
 use sqlx::SqlitePool;
 use std::process::Command;
@@ -286,6 +287,7 @@ pub async fn analyze_media(
         }
 
         "video" => {
+            
             analyze_video(media_path)
                 .await
         }
