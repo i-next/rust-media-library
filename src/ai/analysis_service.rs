@@ -3,7 +3,6 @@ use anyhow::Result;
 use sqlx::SqlitePool;
 
 use crate::ai::models::VisionAnalysis;
-/*use crate::ai::prompts::IMAGE_ANALYSIS_PROMPT;*/
 use crate::ai::service::LmStudioService;
 use crate::database::sqlite;
 

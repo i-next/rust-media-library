@@ -6,6 +6,7 @@ use std::collections::BTreeMap;
 
 use crate::models::media::MediaFile;
 use crate::services::scan_progress::ScanState;
+use crate::services::lmstudio_service::LmStatus;
 
 pub static SELECTED_CATEGORIES: GlobalSignal<HashSet<i64>> = Signal::global(HashSet::new);
 pub static SELECTED_MEDIA: GlobalSignal<Option<i64>> = Signal::global(|| None);
@@ -23,6 +24,10 @@ pub static COPY_ROOT: GlobalSignal<Option<String>> = Signal::global(|| None);
 
 /// Médias cochés dans la grille, indexés par id (le MediaFile évite une relecture en base)
 pub static CHECKED_MEDIA: GlobalSignal<BTreeMap<i64, MediaFile>> = Signal::global(BTreeMap::new);
+
+
+/// None = première vérification en cours
+pub static LM_STATUS: GlobalSignal<Option<LmStatus>> = Signal::global(|| None);
 
 #[derive(Clone)]
 pub struct AppState {
