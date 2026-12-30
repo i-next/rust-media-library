@@ -4,11 +4,11 @@ use base64::{engine::general_purpose, Engine as _};
 
 use serde_json::json;
 use std::collections::{HashMap, HashSet};
-
 use crate::ai::models::VisionAnalysis;
 use crate::ai::prompts::IMAGE_ANALYSIS_PROMPT;
 use crate::ai::video_service::VideoService;
-use crate::services::storage_service;
+use crate::services::{storage_service, ai_service::optimize_descriptions};
+
 
 pub struct LmStudioService;
 
@@ -152,9 +152,9 @@ impl LmStudioService {
             .into_iter()
             .max_by_key(|(_, count)| *count)
             .map(|(cat, _)| cat);
-
+        let final_description = optimize_descriptions(&descriptions.join(" ")).await;
         Ok(VisionAnalysis {
-            description: descriptions.join(" "),
+            description: final_description.unwrap_or_default(),
             tags: tags.into_iter().collect(),
             category: final_category,
             confidence: None,

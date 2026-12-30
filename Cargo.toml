@@ -56,3 +56,4 @@ image = { version = "0.25", default-features = false, features = [
 imageproc = "0.27.0"
 png = "0.17"
 chrono = "0.4.46"
+ab_glyph = "0.2"

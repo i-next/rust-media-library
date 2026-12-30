@@ -18,3 +18,4 @@ pub mod categories_panel;
 pub mod copy_to_folder;
 pub mod scan_modal;
 pub mod image_viewer;
+pub mod bottom_panel_statistic;

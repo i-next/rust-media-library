@@ -9,6 +9,8 @@ use crate::ai::analysis_service::AnalysisService;
 use crate::models::media::MediaFile;
 use crate::watcher::MEDIA;
 use crate::database::sqlite;
+use crate::ui::components::clean_button::CleanButton;
+use std::path::PathBuf;
 #[component]
 pub fn AiAnalyseResult(
     media: ReadOnlySignal<MediaFile>
@@ -74,7 +76,7 @@ pub fn AiAnalyseResult(
     };
     };
     let description = v["description"].as_str().unwrap_or("");
-    let categorie = v["category"].as_str().unwrap_or("-");
+    let categorie = v["category"].as_str().unwrap_or("-").to_uppercase();
 
     let tags: Vec<String> = v["tags"]
         .as_array()
@@ -82,13 +84,15 @@ pub fn AiAnalyseResult(
         .unwrap_or_default();
     let mut favori = use_signal(|| media().favorite);
     use_effect(move || favori.set(media().favorite));
+    let path = media().path;
+
     rsx! {
         div { class: "right-bottom-panel bottom-panel-element",
             div { class: "ai-box",
-                div { class: "ai-row", span { class: "ai-label", "Catégorie: " } span { class: "ai-category", "{categorie}" } }
+                div { class: "ai-row", span { class: "ai-category", "{categorie}" } }
                 div { class: "ai-row",
                     button {
-                        class: "toolbar-button favorite-button",
+                        class: "folder-button",
                         onclick: move |_| {
                             let pool = pool_fav.clone();
                             let id = media().id;
@@ -108,10 +112,16 @@ pub fn AiAnalyseResult(
                             });
                         },
                         if favori() {
-                            "⭐ Retirer des favoris"
+                            "☆ Retirer des favoris"
                         } else {
-                            "☆ Ajouter aux favoris"
+                            "⭐ Ajouter aux favoris"
                         }
+                    }
+                }
+                div {
+                    class: "ai-row",
+                    CleanButton {
+                        input: PathBuf::from(&path)
                     }
                 }
                 p { class: "ai-description", "{description}" }

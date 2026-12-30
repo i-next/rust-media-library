@@ -19,6 +19,7 @@ pub fn CleanButton(input: PathBuf) -> Element {
 
     rsx! {
         button {
+            class: "folder-button",
             disabled: running(),
             onclick: move |_| {
                 let input = input.clone();
@@ -51,7 +52,7 @@ pub fn CleanButton(input: PathBuf) -> Element {
                     running.set(false);
                 }
             },
-            if running() { "Nettoyage…" } else { "Nettoyer" }
+            if running() { "Nettoyage…" } else { "Nettoyer négatif" }
         }
         p { "{status}" }
     }

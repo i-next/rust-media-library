@@ -11,6 +11,8 @@ use anyhow::Context as _;
 use colored::Colorize;
 use crate::app_state::{BLACK_AND_WHITE_ONLY, FAVORITE, SEARCH_TEXT};
 use dioxus::prelude::Readable;
+use crate::models::library_stats::LibraryStats;
+
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 pub async fn init_database() -> Result<SqlitePool> {
@@ -1173,4 +1175,54 @@ pub async fn get_fully_copied_destinations(pool: &SqlitePool, media_ids: &[i64])
         .context("get_fully_copied_destinations")?;
 
     Ok(rows.into_iter().map(|r| r.0).collect())
+}
+pub async fn get_library_stats(pool: &SqlitePool) -> Result<LibraryStats> {
+    // Médias des dossiers affichés (enabled = 1), en un seul passage
+    let (total_media, total_images, total_videos, total_favorites, total_size): (
+        i64,
+        i64,
+        i64,
+        i64,
+        i64,
+    ) = sqlx::query_as(
+        r#"
+        SELECT
+            COUNT(*),
+            COALESCE(SUM(m.media_type = 'image'), 0),
+            COALESCE(SUM(m.media_type = 'video'), 0),
+            COALESCE(SUM(m.favorite = 1), 0),
+            COALESCE(SUM(m.file_size), 0)
+        FROM media m
+        JOIN folders f
+            ON f.id = m.folder_id
+           AND f.enabled = 1
+        "#,
+    )
+        .fetch_one(pool)
+        .await
+        .context("get_library_stats : médias")?;
+
+    // Tags utilisés par ces médias uniquement
+    let total_tags: i64 = sqlx::query_scalar(
+        r#"
+        SELECT COUNT(DISTINCT mt.tag_id)
+        FROM media_tags mt
+        JOIN media m ON m.id = mt.media_id
+        JOIN folders f
+            ON f.id = m.folder_id
+           AND f.enabled = 1
+        "#,
+    )
+        .fetch_one(pool)
+        .await
+        .context("get_library_stats : tags")?;
+
+    Ok(LibraryStats {
+        total_media,
+        total_images,
+        total_videos,
+        total_favorites,
+        total_tags,
+        total_size,
+    })
 }

@@ -1,11 +1,8 @@
 use dioxus::prelude::*;
 
-/*use crate::{app_state::AppState, database::sqlite};*/
 use crate::ui::components::folders_panel::FoldersPanel;
 use crate::ui::components::categories_panel::CategoriesPanel;
-/*use crate::ai::analysis_service::AnalysisService;
-use crate::ai::models::VisionAnalysis;
-use crate::models::media::MediaFile;*/
+
 #[derive(Clone, Copy, PartialEq)]
 enum AsideTab {
     Dossiers,
@@ -45,7 +42,6 @@ pub fn AsidePanel() -> Element {
 
             // zone de contenu
             div { class: "tab-content",
-               /*  div { class: "tab-title", "{active().label()}" } */
                 div { class: "tab-body",
                     match active() {
                         AsideTab::Dossiers => rsx! { 

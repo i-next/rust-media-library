@@ -1,12 +1,11 @@
 use anyhow::Result;
 
 use sqlx::SqlitePool;
-use colored::Colorize;
+
 
 use crate::ai::models::VisionAnalysis;
 use crate::ai::service::LmStudioService;
 use crate::database::sqlite;
-
 use crate::database::ai_repository;
 
 pub struct AnalysisService;
@@ -27,7 +26,6 @@ impl AnalysisService {
         .await?;
 
         let analysis =
-
             if media_type == "video" {
                 println!("analyse fichier vidéo");
                 LmStudioService::analyze_video(

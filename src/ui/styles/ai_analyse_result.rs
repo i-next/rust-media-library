@@ -6,4 +6,7 @@ pub const AI_ANALYSE_RESULT: &str = r#"
     font-weight: bold;
     font-size: 18px;
 }
+.ai-row{
+    padding: 2px;
+}
 "#;
