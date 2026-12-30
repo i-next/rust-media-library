@@ -86,4 +86,9 @@ pub const BOTTOM_PANEL_CSS: &str = r#"
         margin-bottom: 10px;
         font-weight: 600;
     }
+    .bottom-state-panel{
+        height: 25px;
+        background: var(--bg-panel);
+        font-size: var(--font-normal);
+    }
 "#;    

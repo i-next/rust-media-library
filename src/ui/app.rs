@@ -2,7 +2,7 @@ use dioxus::prelude::*;
 use sqlx::ConnectOptions; 
 use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
 use crate::ui::styles::APP_CSS;
-use crate::ui::components::{top_panel::TopPanel, header_panel::HeaderPanel, bottom_panel::BottomPanel, scan_modal::ScanModal, image_viewer::ImageViewer};
+use crate::ui::components::{top_panel::TopPanel, header_panel::HeaderPanel, bottom_panel::BottomPanel, scan_modal::ScanModal, image_viewer::ImageViewer, bottom_panel_statistic::BottomPanelStatistic};
 use crate::database::sqlite;
 use crate::{app_state::{AppState, COPY_ROOT}, watcher};
 
@@ -66,9 +66,13 @@ pub fn App() -> Element {
                 },
             }
             div {
-            class: "bottom-panel",
-            style: "height: {bottom_height}px;",
-            BottomPanel {}
+                class: "bottom-panel",
+                style: "height: {bottom_height}px;",
+                BottomPanel {}
+            }
+            div{
+                class: "bottom-state-panel",
+                BottomPanelStatistic {}
             }
         }
         ScanModal {}

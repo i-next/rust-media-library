@@ -4,7 +4,7 @@ use std::time::Instant;
 
 use crate::{
     database::sqlite,
-    services::{scan_progress::ScanReporter, scanner::scan_folder, thumbnails, video_thumbnails},
+    services::{scan_progress::ScanReporter, scanner::scan_folder, thumbnails, contact_sheet},
     watcher::FOLDERS,
 };
 
@@ -78,7 +78,7 @@ pub async fn rescan_library(
             ),
             "video" => Some(
                 tokio::task::spawn_blocking(move || {
-                    video_thumbnails::generate_video_thumbnail(&path).map_err(|e| e.to_string())
+                    contact_sheet::generate_contact_sheet(&path).map_err(|e| format!("{e:#}"))
                 })
                     .await?,
             ),
@@ -131,4 +131,14 @@ pub async fn rescan_all_folders(pool: &SqlitePool) -> Result<()> {
     }
 
     Ok(())
+}
+pub fn human_size(bytes: i64) -> String {
+    let b = bytes as f64;
+    if b >= 1_073_741_824.0 {
+        format!("{:.2} Go", b / 1_073_741_824.0)
+    } else if b >= 1_048_576.0 {
+        format!("{:.1} Mo", b / 1_048_576.0)
+    } else {
+        format!("{:.0} Ko", b / 1024.0)
+    }
 }

@@ -259,14 +259,12 @@ pub async fn analyze_video(
     all_tags.sort();
 
     all_tags.dedup();
-
+    let description = optimize_descriptions(&descriptions.join(" ")).await?;
+    println!("Description issue de l'ia: {}", description);
     Ok(
         AiAnalysisResult {
 
-            description:
-                descriptions.join(
-                    " "
-                ),
+            description:description,
             category: None,
             tags: all_tags,
             black_and_white: false,
@@ -287,7 +285,7 @@ pub async fn analyze_media(
         }
 
         "video" => {
-            
+            println!("{}","Analyse Video".red());
             analyze_video(media_path)
                 .await
         }
@@ -393,30 +391,125 @@ pub async fn analyze_and_store(
 
     Ok(())
 }
-fn build_prompt() -> String {
 
-        r#"
-    Analyse cette image.
 
-    Réponds UNIQUEMENT en JSON valide.
+pub async fn optimize_descriptions(descriptions: &str) -> Result<String, anyhow::Error> {
+    let prompt = build_prompt_descriptions(descriptions);
+    let body = json!({
+        "model": MODEL_NAME,
+        "temperature": 0.2,
+        "messages": [
+            {
+                "role": "user",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": prompt
+                    },
+                ]
+            }
+        ]
+    });
 
-    Format attendu :
+    let client = Client::builder()
+        .timeout(Duration::from_secs(120))
+        .build()?;
 
-    {
-    "description": "...",
-    "tags": [
-        "tag1",
-        "tag2",
-        "tag3"
-    ],
-    "category": "...",
-    }
+    let response = client
+        .post(LM_STUDIO_API)
+        .json(&body)
+        .send()
+        .await?;
 
-    Les tags doivent être courts.
-    5 à 15 tags maximum.
+    let value: serde_json::Value = response.json().await?;
+    let content = value["choices"][0]["message"]["content"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("Réponse LM Studio invalide"))?;
+
+    let parsed: serde_json::Value = serde_json::from_str(content)?;
+
+    let description = parsed["content"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("Erreur dans la description finale"))?;
+
+    Ok(description.to_string())
+    /*println!("retour ia description :{:#?}", value);
+    let content = value["choices"][0]["message"]["content"]
+        .as_str()
+        .ok_or_else(|| anyhow::anyhow!("Réponse LM Studio invalide"))?;
+    println!("content ai descriptions: {}",content.to_string());
+    Ok(content.to_string())*/
+}
+
+
+/*async fn optimize_descriptions(descriptions: &str) -> &str{
+    let prompt = build_prompt_descriptions(descriptions);
+    let body = json!({
+
+        "model": MODEL_NAME,
+
+        "temperature": 0.2,
+
+        "messages": [
+
+            {
+                "role": "user",
+
+                "content": [
+
+                    {
+                        "type": "text",
+                        "text": prompt
+                    },
+                ]
+            }
+        ]
+    });
+
+    let client =
+        Client::builder()
+            .timeout(
+                Duration::from_secs(120)
+            )
+            .build()?;
+
+    let response =
+        client
+            .post(LM_STUDIO_API)
+            .json(&body)
+            .send()
+            .await?;
+
+    let value: serde_json::Value =
+        response.json().await?;
+
+    let content =
+        value["choices"][0]
+            ["message"]
+            ["content"]
+            .as_str()
+            .ok_or_else(|| {
+                anyhow::anyhow!(
+                    "Réponse LM Studio invalide"
+                )
+            })?;
+    println!("retour descriptions: {}", content);
+
+
+
+    Ok(("ok"));
+}*/
+fn build_prompt_descriptions(descriptions: &str) -> String {
+
+    format!(r#"
+    Aprés une fusion de plusieurs analyses de photos issus d'une vidéo, peux tu optimiser la réponse finale:
+    {}
+
+    Réponds UNIQUEMENT en JSON valide avec dans content uniquement le résultat sans optimized_description.
+
+
     Pas de texte hors JSON.
-    "#
-        .to_string()
+    "#, descriptions)
 }
 fn image_to_base64(
     image_path: &str,
