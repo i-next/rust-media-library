@@ -69,6 +69,7 @@ pub async fn rescan_library(
         // 2. Miniature (dans un thread dédié, avec mesure du temps)
         let start = Instant::now();
         let path = media.path.clone();
+        let pool_cs = pool.clone();
         let thumb = match media.media_type.as_str() {
             "image" => Some(
                 tokio::task::spawn_blocking(move || {
@@ -77,8 +78,9 @@ pub async fn rescan_library(
                     .await?,
             ),
             "video" => Some(
+
                 tokio::task::spawn_blocking(move || {
-                    contact_sheet::generate_contact_sheet(&path).map_err(|e| format!("{e:#}"))
+                    contact_sheet::generate_contact_sheet(&path, &pool_cs).map_err(|e| format!("{e:#}"))
                 })
                     .await?,
             ),

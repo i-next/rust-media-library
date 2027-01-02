@@ -5,8 +5,9 @@ use std::path::Path;
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, OnceLock};
-
+use crate::database::sqlite;
 use crate::services::{storage_service, library_service::human_size};
+use sqlx::SqlitePool;
 
 const COLS: u32 = 4;
 const CELL_W: u32 = 320; // largeur d'une vignette de la planche
@@ -214,7 +215,7 @@ fn format_duration(secs: f64) -> String {
 // ---------- Génération ----------
 
 /// Crée la planche contact de la vidéo dans storage/thumbnails et renvoie son chemin.
-pub fn generate_contact_sheet(video_path: &str) -> Result<String> {
+pub fn generate_contact_sheet(video_path: &str, pool: &SqlitePool) -> Result<String> {
     let info = probe(video_path)?;
 
     // 16 images sous 5 minutes, 32 au-delà, prises à intervalle régulier
@@ -289,12 +290,14 @@ pub fn generate_contact_sheet(video_path: &str) -> Result<String> {
 
     // Enregistrement dans storage/thumbnails (toujours en JPEG)
     let out = storage_service::thumbnail_path(video_path).with_extension("jpg");
+    println!("Thumbnail: {}", out.display());
     if let Some(dir) = out.parent() {
         std::fs::create_dir_all(dir)?;
     }
     canvas
         .save(&out)
         .with_context(|| format!("écriture de {}", out.display()))?;
-
+    /*sqlite::update_thumbnail(pool, &video_path,&out.display());*/
     Ok(out.to_string_lossy().to_string())
+
 }

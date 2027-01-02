@@ -42,7 +42,7 @@ pub fn thumbnail_path(
     Path::new("storage")
         .join("thumbnails")
         .join(bucket)
-        .join(format!("{hash}.webp"))
+        .join(format!("{hash}.jpg"))
 }
 
 pub fn preview_path(
@@ -58,7 +58,7 @@ pub fn preview_path(
     Path::new("storage")
         .join("previews")
         .join(bucket)
-        .join(format!("{hash}.webp"))
+        .join(format!("{hash}.jpg"))
 }
 
 pub fn ai_json_path(
@@ -118,7 +118,7 @@ pub fn image_thumbnail_path(
     Path::new("storage")
         .join("thumbnails")
         .join(bucket)
-        .join(format!("{hash}.webp"))
+        .join(format!("{hash}.jpg"))
 }
 pub fn video_thumbnail_path(
     media_path: &str,

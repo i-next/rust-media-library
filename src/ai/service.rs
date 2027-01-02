@@ -44,7 +44,7 @@ impl LmStudioService {
             std::fs::read(path).with_context(|| format!("lecture de l'image {path}"))?;
         let image_base64 = general_purpose::STANDARD.encode(image_bytes);
         let mime = mime_for(path);
-
+        println!("mime type: {mime}");
         let payload = json!({
             "model": Self::MODEL_NAME,
             "temperature": 0.1,

@@ -47,6 +47,21 @@ struct AssistantMessage {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CategoryForAI {
+    pub id: i64,
+    pub name: String,
+    pub media_count: i64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct CategoryMerge {
+    pub old_id: i64,
+    pub old_name: String,
+    pub target_id: i64,
+    pub target_name: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AiAnalysisResult {
     pub description: String,
     pub tags: Vec<String>,
@@ -392,6 +407,87 @@ pub async fn analyze_and_store(
     Ok(())
 }
 
+pub async fn analyze_category_duplicates(
+    categories: &[CategoryForAI],
+) -> Result<Vec<CategoryMerge>, String> {
+
+    let client = reqwest::Client::new();
+
+    let categories_json = serde_json::to_string(categories)
+        .map_err(|e| e.to_string())?;
+
+    let prompt = format!(
+        r#"
+Tu es un assistant spécialisé dans la déduplication
+des catégories de médias.
+
+Analyse les catégories suivantes :
+
+{}
+
+RÈGLES :
+- Identifier les catégories équivalentes mais avec des name différents.
+- Détecter singulier/pluriel, fautes et synonymes.
+- Ne pas fusionner des concepts différents.
+- Ne pas fusionner une catégorie générale avec une catégorie spécifique.
+- Conserver la catégorie ayant le plus de médias.
+- Ne jamais inventer de catégorie ou d'identifiant.
+- Chaque catégorie à fusionner doit pointer directement vers la catégorie conservée.
+
+FORMAT DE SORTIE :
+- Le tableau ne contient QUE les catégories qui DOIVENT être fusionnées.
+- Une catégorie conservée (cible) N'APPARAÎT JAMAIS comme "old_id".
+- Une catégorie sans doublon N'APPARAÎT PAS dans le résultat.
+- Interdit : old_id == target_id (une catégorie ne peut pas fusionner avec elle-même).
+
+Exemple valide (Animal → Animaux, et "Voiture" reste seule donc absente) :
+[
+  {{
+    "old_id": 1,
+    "old_name": "Animal",
+    "target_id": 2,
+    "target_name": "Animaux"
+  }}
+]
+
+Si aucune fusion n'est nécessaire, retourne [].
+"#,
+        categories_json
+    );
+    println!("{}", prompt);
+    let response = client
+        .post("http://localhost:1234/v1/chat/completions")
+        .json(&json!({
+            "model": MODEL_NAME,
+            "messages": [
+                {
+                    "role": "user",
+                    "content": prompt
+                }
+            ],
+            "temperature": 0.1
+        }))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?
+        .error_for_status()
+        .map_err(|e| e.to_string())?;
+
+    let response_json: serde_json::Value = response
+        .json()
+        .await
+        .map_err(|e| e.to_string())?;
+
+    let content = response_json["choices"][0]["message"]["content"]
+        .as_str()
+        .ok_or("Réponse IA invalide")?;
+
+    let merges: Vec<CategoryMerge> =
+        serde_json::from_str(content)
+            .map_err(|e| format!("JSON IA invalide : {}", e))?;
+
+    Ok(merges)
+}
 
 pub async fn optimize_descriptions(descriptions: &str) -> Result<String, anyhow::Error> {
     let prompt = build_prompt_descriptions(descriptions);
@@ -422,95 +518,30 @@ pub async fn optimize_descriptions(descriptions: &str) -> Result<String, anyhow:
         .await?;
 
     let value: serde_json::Value = response.json().await?;
+    /*println!("retour ia description :{:#?}", value);*/
     let content = value["choices"][0]["message"]["content"]
         .as_str()
         .ok_or_else(|| anyhow::anyhow!("Réponse LM Studio invalide"))?;
-
     let parsed: serde_json::Value = serde_json::from_str(content)?;
-
-    let description = parsed["content"]
-        .as_str()
-        .ok_or_else(|| anyhow::anyhow!("Erreur dans la description finale"))?;
+    let description = parsed["message"]["content"].as_str().unwrap_or("");
 
     Ok(description.to_string())
-    /*println!("retour ia description :{:#?}", value);
-    let content = value["choices"][0]["message"]["content"]
-        .as_str()
-        .ok_or_else(|| anyhow::anyhow!("Réponse LM Studio invalide"))?;
-    println!("content ai descriptions: {}",content.to_string());
-    Ok(content.to_string())*/
+
 }
 
-
-/*async fn optimize_descriptions(descriptions: &str) -> &str{
-    let prompt = build_prompt_descriptions(descriptions);
-    let body = json!({
-
-        "model": MODEL_NAME,
-
-        "temperature": 0.2,
-
-        "messages": [
-
-            {
-                "role": "user",
-
-                "content": [
-
-                    {
-                        "type": "text",
-                        "text": prompt
-                    },
-                ]
-            }
-        ]
-    });
-
-    let client =
-        Client::builder()
-            .timeout(
-                Duration::from_secs(120)
-            )
-            .build()?;
-
-    let response =
-        client
-            .post(LM_STUDIO_API)
-            .json(&body)
-            .send()
-            .await?;
-
-    let value: serde_json::Value =
-        response.json().await?;
-
-    let content =
-        value["choices"][0]
-            ["message"]
-            ["content"]
-            .as_str()
-            .ok_or_else(|| {
-                anyhow::anyhow!(
-                    "Réponse LM Studio invalide"
-                )
-            })?;
-    println!("retour descriptions: {}", content);
-
-
-
-    Ok(("ok"));
-}*/
 fn build_prompt_descriptions(descriptions: &str) -> String {
 
     format!(r#"
-    Aprés une fusion de plusieurs analyses de photos issus d'une vidéo, peux tu optimiser la réponse finale:
+    Ce texte est une concaténation du résultat de l'analyse descriptive de 5 images d'une video, peux tu me faire une description de ce que peut être la vidéo:
     {}
 
-    Réponds UNIQUEMENT en JSON valide avec dans content uniquement le résultat sans optimized_description.
-
+    Réponds UNIQUEMENT en JSON valide avec dans message -> content uniquement le contenu de la  nouvelle description "..."
 
     Pas de texte hors JSON.
     "#, descriptions)
 }
+
+
 fn image_to_base64(
     image_path: &str,
 ) -> anyhow::Result<String> {

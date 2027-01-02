@@ -1,5 +1,5 @@
 use dioxus::prelude::*;
-use crate::{app_state::AppState, database::sqlite, watcher::SETTINGS, app_state::{BLACK_AND_WHITE_ONLY, SEARCH_TEXT}};
+use crate::{app_state::AppState, database::sqlite, watcher::SETTINGS, app_state::{BLACK_AND_WHITE_ONLY, SEARCH_TEXT, VIDEO_FILTER}};
 use crate::app_state::FAVORITE;
 use crate::database::sqlite::get_setting;
 use crate::app_state::LM_STATUS;
@@ -56,7 +56,7 @@ pub fn HeaderPanel() -> Element {
             let status = lmstudio_service::fetch_status(LM_URL).await;
             let calme = matches!(&status, LmStatus::Online { loaded, .. } if !loaded.is_empty());
             *LM_STATUS.write() = Some(status);
-            tokio::time::sleep(Duration::from_secs(if calme { 90 } else { 5 })).await;
+            tokio::time::sleep(Duration::from_secs(if calme { 180 } else { 5 })).await;
         }
     });
 
@@ -179,6 +179,15 @@ pub fn HeaderPanel() -> Element {
                 }
                 span { class: "switch-slider" }
                 span { class: "switch-label", "⭐ Favoris" }
+            }
+            label { class: "toolbar-switch", title: "Afficher uniquement les vidéos",
+                input {
+                    r#type: "checkbox",
+                    checked: VIDEO_FILTER(),
+                    onchange: move |e| *VIDEO_FILTER.write() = e.checked(),
+                }
+                span { class: "switch-slider" }
+                span { class: "switch-label", "🎞️ Vidéos" }
             }
         }
         div { class: "toolbar-separator" }

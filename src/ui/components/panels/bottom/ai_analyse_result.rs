@@ -2,15 +2,17 @@ use dioxus::prelude::*;
 /*use serde_json::Value;
 use sqlx::SqlitePool;*/
 
+use crate::ai::analysis_service::AnalysisService;
 use crate::app_state::AppState;
 use crate::database::ai_repository;
-use crate::watcher::AI_ANALYSIS;
-use crate::ai::analysis_service::AnalysisService;
-use crate::models::media::MediaFile;
-use crate::watcher::MEDIA;
 use crate::database::sqlite;
-use crate::ui::components::clean_button::CleanButton;
+use crate::models::media::MediaFile;
+use crate::ui::components::buttons::change_favorite_button::ChangeFavoriteButton;
+use crate::ui::components::buttons::clean_button::CleanButton;
+use crate::watcher::AI_ANALYSIS;
+use crate::watcher::MEDIA;
 use std::path::PathBuf;
+
 #[component]
 pub fn AiAnalyseResult(
     media: ReadOnlySignal<MediaFile>
@@ -21,7 +23,7 @@ pub fn AiAnalyseResult(
     let media_type = use_memo(move || media().media_type.clone());
     let pool = use_context::<AppState>().pool;
     let pool_lecture = pool.clone();
-    let pool_fav = pool.clone();
+
     let mut en_cours = use_signal(|| false);
     let mut erreur = use_signal(|| None::<String>);
 
@@ -63,14 +65,30 @@ pub fn AiAnalyseResult(
     let Some(opt) = &*resultat else {
         return rsx! { p { "Chargement…" } };
     };
+
+    let path = media().path;
+
     let Some(v) = opt else {
         return rsx! {
         div { class: "right-bottom-panel bottom-panel-element ai-box",
-            button { class: "toolbar-button", disabled: en_cours(), onclick: lancer,
-                if en_cours() { "Analyse en cours…" } else { "🤖 Analyser" }
+            div { class: "ai-row",
+                    ChangeFavoriteButton {
+                        media: media
+                    }
+                }
+            div { class: "ai-row",
+                button { class: "folder-button", disabled: en_cours(), onclick: lancer,
+                    if en_cours() { "Analyse en cours…" } else { "🤖 Analyser" }
+                }
+                if let Some(e) = erreur() {
+                    p { class: "ai-error", "{e}" }
+                }
             }
-            if let Some(e) = erreur() {
-                p { class: "ai-error", "{e}" }
+            div {
+                class: "ai-row",
+                CleanButton {
+                    input: PathBuf::from(&path)
+                }
             }
         }
     };
@@ -82,40 +100,16 @@ pub fn AiAnalyseResult(
         .as_array()
         .map(|t| t.iter().filter_map(|x| x.as_str().map(String::from)).collect())
         .unwrap_or_default();
-    let mut favori = use_signal(|| media().favorite);
-    use_effect(move || favori.set(media().favorite));
-    let path = media().path;
+
+
 
     rsx! {
         div { class: "right-bottom-panel bottom-panel-element",
             div { class: "ai-box",
                 div { class: "ai-row", span { class: "ai-category", "{categorie}" } }
                 div { class: "ai-row",
-                    button {
-                        class: "folder-button",
-                        onclick: move |_| {
-                            let pool = pool_fav.clone();
-                            let id = media().id;
-                            let nouveau = !favori();
-                            favori.set(nouveau); // affichage immédiat
-
-                            spawn(async move {
-                                match sqlite::set_favorite(&pool, id, nouveau).await {
-                                    Ok(()) => {
-                                        *MEDIA.write() += 1; // rafraîchit grille et panneau de détail
-                                    }
-                                    Err(e) => {
-                                        eprintln!("favori : {e:#}");
-                                        favori.set(!nouveau); // annule l'affichage en cas d'échec
-                                    }
-                                }
-                            });
-                        },
-                        if favori() {
-                            "☆ Retirer des favoris"
-                        } else {
-                            "⭐ Ajouter aux favoris"
-                        }
+                    ChangeFavoriteButton {
+                        media: media
                     }
                 }
                 div {

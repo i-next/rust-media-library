@@ -2,14 +2,14 @@
 use dioxus::prelude::*;
 
 /*use crate::services::library_service;*/
-use crate::{database::sqlite};
-use crate::ui::components::media_grid::MediaGrid;
-use crate::ui::components::image_viewer;
-use crate::database::ai_repository;
 use crate::ai::models::VisionAnalysis;
+use crate::database::ai_repository;
+use crate::ui::components::image_viewer;
+use crate::ui::components::panels::main::media_grid::MediaGrid;
+use crate::database::sqlite;
 /*use crate::ai::analysis_service::AnalysisService;*/
+use crate::app_state::{BLACK_AND_WHITE_ONLY, FAVORITE, SEARCH_TEXT, SELECTED_CATEGORIES, VIDEO_FILTER};
 use crate::{app_state::AppState, watcher::*};
-use crate::app_state::{SELECTED_CATEGORIES, SEARCH_TEXT, BLACK_AND_WHITE_ONLY, FAVORITE};
 
 #[component]
 pub fn Thumbnails() -> Element {
@@ -34,6 +34,7 @@ pub fn Thumbnails() -> Element {
         let _ = BLACK_AND_WHITE_ONLY();
         let _ = FAVORITE();
         let _ = SEARCH_TEXT();
+        let _ = VIDEO_FILTER();
         SETTINGS();
         async move {
             MEDIA();
@@ -151,7 +152,7 @@ pub fn Thumbnails() -> Element {
             None => rsx! { p { "Chargement..." } },
             Some(Err(e)) => rsx! { p { class: "error", "Erreur : {e}" } },
             Some(Ok(list)) if list.is_empty() => rsx! {
-                p { "Aucun média pour ce filtre." }
+                p { "Aucun média." }
             },
             Some(Ok(_)) => rsx! {
                 MediaGrid {

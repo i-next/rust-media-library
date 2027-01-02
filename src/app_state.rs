@@ -15,6 +15,8 @@ pub static BLACK_AND_WHITE_ONLY: GlobalSignal<bool> = Signal::global(|| false);
 
 pub static FAVORITE: GlobalSignal<bool> = Signal::global(|| false);
 
+pub static VIDEO_FILTER: GlobalSignal<bool> = Signal::global(|| false);
+
 pub static SEARCH_TEXT: GlobalSignal<String> = Signal::global(String::new);
 
 pub static SCAN: GlobalSignal<ScanState> = Signal::global(ScanState::default);

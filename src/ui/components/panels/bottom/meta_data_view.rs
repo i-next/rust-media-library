@@ -3,7 +3,7 @@ use std::path::Path;
 
 use crate::models::media::MediaFile;
 use crate::services::metadata_service::read_image_metadata;
-use crate::ui::components::copy_to_folder::CopyToFolder;
+use crate::ui::components::panels::bottom::copy_to_folder::CopyToFolder;
 
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 enum MetaTab {

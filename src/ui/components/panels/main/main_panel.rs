@@ -1,9 +1,9 @@
 use dioxus::prelude::*;
 
-use crate::ui::components::thumbnails::Thumbnails;
-use crate::ui::components::aside_panel::AsidePanel;
+use crate::ui::components::panels::main::aside::aside_panel::AsidePanel;
+use crate::ui::components::panels::main::thumbnails::Thumbnails;
 #[component]
-pub fn TopPanel() -> Element {
+pub fn MainPanel() -> Element {
     rsx! {
         div {
             
