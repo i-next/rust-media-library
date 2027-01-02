@@ -1,11 +1,15 @@
-use dioxus::prelude::*;
-use sqlx::ConnectOptions; 
-use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
-use crate::ui::styles::APP_CSS;
-use crate::ui::components::{top_panel::TopPanel, header_panel::HeaderPanel, bottom_panel::BottomPanel, scan_modal::ScanModal, image_viewer::ImageViewer, bottom_panel_statistic::BottomPanelStatistic};
 use crate::database::sqlite;
+use crate::ui::components::panels::bottom::bottom_panel::BottomPanel;
+use crate::ui::components::panels::bottom::bottom_panel_statistic::BottomPanelStatistic;
+use crate::ui::components::panels::main::main_panel::MainPanel;
+use crate::ui::components::panels::header_panel::HeaderPanel;
+use crate::ui::components::{image_viewer::ImageViewer, scan_modal::ScanModal};
+use crate::ui::styles::APP_CSS;
 use crate::{app_state::{AppState, COPY_ROOT}, watcher};
-
+use dioxus::prelude::*;
+use sqlx::ConnectOptions;
+use sqlx::sqlite::{SqliteConnectOptions, SqlitePool};
+use crate::services::folder_access;
 #[component]
 pub fn App() -> Element {
      
@@ -33,7 +37,25 @@ pub fn App() -> Element {
     let mut bottom_height = use_signal(|| 250.0_f64);
     // (position Y de départ, hauteur de départ) pendant un drag
     let mut drag = use_signal(|| None::<(f64, f64)>);
-    
+
+    let pool_watch = state.pool.clone();
+    use_future(move || {
+        let pool = pool_watch.clone();
+        async move {
+            let mut previous = folder_access::accessible_folder_ids(&pool, false).await.ok();
+            loop {
+                tokio::time::sleep(std::time::Duration::from_secs(15)).await;
+                if let Ok(ids) = folder_access::accessible_folder_ids(&pool, true).await {
+                    if previous.as_ref().is_some_and(|p| *p != ids) {
+                        *watcher::MEDIA.write() += 1;   // grille
+                        *watcher::FOLDERS.write() += 1; // panneau des dossiers et statistiques
+                    }
+                    previous = Some(ids);
+                }
+            }
+        }
+    });
+
     rsx! {
 
        document::Style {
@@ -56,8 +78,7 @@ pub fn App() -> Element {
                 class: "header-panel",
                 HeaderPanel {} 
             }
-           /*  class: "main-panel", */
-            TopPanel {}
+            MainPanel {}
             div {
                 class: "splitter",
                 onmousedown: move |e| {

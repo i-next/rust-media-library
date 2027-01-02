@@ -13,3 +13,4 @@ pub mod ai_batch_service;
 pub mod media_protocol;
 pub mod lmstudio_service;
 pub mod contact_sheet;
+pub mod folder_access;

@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
 use crate::models::media::MediaFile;
-use crate::ui::components::media_card::MediaCard;
+use crate::ui::components::panels::main::media_card::MediaCard;
 use crate::{app_state::AppState, database::sqlite, watcher::*};
 
 #[derive(Props, Clone, PartialEq)]

@@ -1,7 +1,7 @@
 use dioxus::prelude::*;
 
-use crate::ui::components::folders_panel::FoldersPanel;
-use crate::ui::components::categories_panel::CategoriesPanel;
+use crate::ui::components::panels::main::aside::categories_panel::CategoriesPanel;
+use crate::ui::components::panels::main::aside::folders_panel::FoldersPanel;
 
 #[derive(Clone, Copy, PartialEq)]
 enum AsideTab {

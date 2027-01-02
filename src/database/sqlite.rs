@@ -9,10 +9,10 @@ use crate::services::ai_service::normalize_tag;
 use std::time::Instant;
 use anyhow::Context as _;
 use colored::Colorize;
-use crate::app_state::{BLACK_AND_WHITE_ONLY, FAVORITE, SEARCH_TEXT};
+use crate::app_state::{BLACK_AND_WHITE_ONLY, FAVORITE, SEARCH_TEXT, VIDEO_FILTER};
 use dioxus::prelude::Readable;
 use crate::models::library_stats::LibraryStats;
-
+use crate::services::folder_access;
 static MIGRATOR: Migrator = sqlx::migrate!("./migrations");
 
 pub async fn init_database() -> Result<SqlitePool> {
@@ -45,6 +45,129 @@ pub async fn init_database() -> Result<SqlitePool> {
 
     Ok(pool)
 }
+
+pub async fn get_visible_media(
+    pool: &SqlitePool,
+    category_ids: &[i64],
+) -> Result<Vec<MediaFile>> {
+    let bw_only = *BLACK_AND_WHITE_ONLY.peek();
+    let favorite_only = *FAVORITE.peek();
+    let video_only = *VIDEO_FILTER.peek();
+    let search = fts_query(&SEARCH_TEXT.peek());
+    let ids_json = serde_json::to_string(category_ids)?; // ex. "[3,7]"
+    let sort_field = get_setting(pool,"sort_mode")
+        .await
+        .unwrap_or_else(|| "id".to_string());
+    let order_by = match sort_field.as_str() {
+        "filename" => "m.filename COLLATE NOCASE ASC, m.id ASC",
+        "size" => "m.file_size ASC, m.id ASC",
+        "extension" => "m.extension COLLATE NOCASE ASC, m.id ASC",
+        _ => "m.id ASC",
+    };
+    let accessible = folder_access::accessible_folder_ids(pool, false).await?;
+    let accessible_json = serde_json::to_string(&accessible)?;
+    let sql = format!(
+        r#"
+        SELECT
+            m.path,
+            m.filename,
+            m.extension,
+            m.media_type,
+            m.thumbnail_path,
+            m.file_size,
+            m.width,
+            m.height,
+            m.duration,
+            m.favorite,
+            m.id,
+            m.black_and_white,
+            EXISTS (
+                SELECT 1 FROM ai_analysis ai WHERE ai.media_id = m.id
+            ) AS has_ai_analysis,
+            (
+                SELECT c.name
+                FROM media_categories mc
+                JOIN categories c ON c.id = mc.category_id
+                WHERE mc.media_id = m.id
+                ORDER BY c.name
+                LIMIT 1
+            ) AS category_name,
+            m.folder_id,
+            EXISTS (
+                SELECT 1 FROM media_copies mcp WHERE mcp.media_id = m.id
+            ) AS has_copy
+        FROM media m
+        JOIN folders f
+            ON f.id = m.folder_id
+           AND f.enabled = 1
+        WHERE (
+            json_array_length(?1) = 0
+            OR EXISTS (
+                SELECT 1
+                FROM media_categories mc
+                WHERE mc.media_id = m.id
+                  AND mc.category_id IN (SELECT value FROM json_each(?1))
+            )
+        )
+        AND (?2 = 0 OR COALESCE(m.black_and_white, 0) = 1)
+        AND (?3 = 0 OR m.favorite = 1)
+        AND (?4 = '' OR m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?4))
+        AND (?5 = 0 OR m.media_type = 'video')
+        AND m.folder_id IN (SELECT value FROM json_each(?6))
+        ORDER BY {order_by}
+        "#,
+    );
+
+    let rows = sqlx::query_as::<_, MediaRow>(&sql)
+        .bind(ids_json)
+        .bind(bw_only as i64)
+        .bind(favorite_only as i64)
+        .bind(search)
+        .bind(video_only as i64)
+        .bind(accessible_json)
+        .fetch_all(pool)
+        .await
+        .context("get_visible_media : échec de la requête SQL")?;
+
+    rows.into_iter()
+        .map(|r| {
+            let id = r.10;
+            Ok(MediaFile {
+                path: r.0,
+                filename: r.1,
+                extension: r.2,
+                media_type: r.3,
+                thumbnail_path: r.4,
+                file_size: r
+                    .5
+                    .map(u64::try_from)
+                    .transpose()
+                    .with_context(|| format!("média {id} : file_size invalide"))?,
+                width: r
+                    .6
+                    .map(u32::try_from)
+                    .transpose()
+                    .with_context(|| format!("média {id} : width invalide"))?,
+                height: r
+                    .7
+                    .map(u32::try_from)
+                    .transpose()
+                    .with_context(|| format!("média {id} : height invalide"))?,
+                duration: r.8,
+                favorite: r.9 != 0,
+                id: r.10,
+                black_and_white: r.11 != 0,
+                has_ai_analysis: r.12 != 0,
+                category_name: r.13,
+                folder_id: r.14,
+                has_copy: r.15 != 0,
+            })
+        })
+        .collect::<Result<Vec<_>>>()
+        .context("get_visible_media : conversion des lignes en MediaFile")
+
+}
+
 pub async fn insert_media(pool: &SqlitePool, media: &MediaFile, folder_id: &i64) -> Result<bool> {
     let start_insert_bdd = Instant::now();
 
@@ -294,121 +417,7 @@ fn fts_query(saisie: &str) -> String {
         .join(" ")
 }
 
-pub async fn get_visible_media(
-    pool: &SqlitePool,
-    category_ids: &[i64],
-) -> Result<Vec<MediaFile>> {
-    let bw_only = *BLACK_AND_WHITE_ONLY.peek();
-    let favorite_only = *FAVORITE.peek();
-    let search = fts_query(&SEARCH_TEXT.peek());
-    let ids_json = serde_json::to_string(category_ids)?; // ex. "[3,7]"
-    let sort_field = get_setting(pool,"sort_mode")
-        .await
-        .unwrap_or_else(|| "id".to_string());
-    let order_by = match sort_field.as_str() {
-        "filename" => "m.filename COLLATE NOCASE ASC, m.id ASC",
-        "size" => "m.file_size ASC, m.id ASC",
-        "extension" => "m.extension COLLATE NOCASE ASC, m.id ASC",
-        _ => "m.id ASC",
-    };
 
-    let sql = format!(
-        r#"
-        SELECT
-            m.path,
-            m.filename,
-            m.extension,
-            m.media_type,
-            m.thumbnail_path,
-            m.file_size,
-            m.width,
-            m.height,
-            m.duration,
-            m.favorite,
-            m.id,
-            m.black_and_white,
-            EXISTS (
-                SELECT 1 FROM ai_analysis ai WHERE ai.media_id = m.id
-            ) AS has_ai_analysis,
-            (
-                SELECT c.name
-                FROM media_categories mc
-                JOIN categories c ON c.id = mc.category_id
-                WHERE mc.media_id = m.id
-                ORDER BY c.name
-                LIMIT 1
-            ) AS category_name,
-            m.folder_id,
-            EXISTS (
-                SELECT 1 FROM media_copies mcp WHERE mcp.media_id = m.id
-            ) AS has_copy
-        FROM media m
-        JOIN folders f
-            ON f.id = m.folder_id
-           AND f.enabled = 1
-        WHERE (
-            json_array_length(?1) = 0
-            OR EXISTS (
-                SELECT 1
-                FROM media_categories mc
-                WHERE mc.media_id = m.id
-                  AND mc.category_id IN (SELECT value FROM json_each(?1))
-            )
-        )
-        AND (?2 = 0 OR COALESCE(m.black_and_white, 0) = 1)
-        AND (?3 = 0 OR m.favorite = 1)
-        AND (?4 = '' OR m.id IN (SELECT rowid FROM media_fts WHERE media_fts MATCH ?4))
-        ORDER BY {order_by}
-        "#,
-    );
-
-    let rows = sqlx::query_as::<_, MediaRow>(&sql)
-        .bind(ids_json)
-        .bind(bw_only as i64)
-        .bind(favorite_only as i64)
-        .bind(search)
-        .fetch_all(pool)
-        .await
-        .context("get_visible_media : échec de la requête SQL")?;
-
-    rows.into_iter()
-        .map(|r| {
-            let id = r.10;
-            Ok(MediaFile {
-                path: r.0,
-                filename: r.1,
-                extension: r.2,
-                media_type: r.3,
-                thumbnail_path: r.4,
-                file_size: r
-                    .5
-                    .map(u64::try_from)
-                    .transpose()
-                    .with_context(|| format!("média {id} : file_size invalide"))?,
-                width: r
-                    .6
-                    .map(u32::try_from)
-                    .transpose()
-                    .with_context(|| format!("média {id} : width invalide"))?,
-                height: r
-                    .7
-                    .map(u32::try_from)
-                    .transpose()
-                    .with_context(|| format!("média {id} : height invalide"))?,
-                duration: r.8,
-                favorite: r.9 != 0,
-                id: r.10,
-                black_and_white: r.11 != 0,
-                has_ai_analysis: r.12 != 0,
-                category_name: r.13,
-                folder_id: r.14,
-                has_copy: r.15 != 0,
-            })
-        })
-        .collect::<Result<Vec<_>>>()
-        .context("get_visible_media : conversion des lignes en MediaFile")
-
-}
 
 pub async fn get_media_by_id(
     pool: &SqlitePool,
@@ -1015,7 +1024,7 @@ pub async fn apply_ai_category(
     Ok(())
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct CategoryCount {
 
     pub id: i64,
@@ -1026,6 +1035,9 @@ pub struct CategoryCount {
 }
 
 pub async fn get_category_counts(pool: &SqlitePool) -> Result<Vec<CategoryCount>> {
+    let accessible = folder_access::accessible_folder_ids(pool, false).await?;
+    let accessible_json = serde_json::to_string(&accessible)?;
+
     let rows = sqlx::query_as::<_, (i64, String, i64)>(
         r#"
         SELECT
@@ -1035,14 +1047,19 @@ pub async fn get_category_counts(pool: &SqlitePool) -> Result<Vec<CategoryCount>
         FROM categories c
         LEFT JOIN media_categories mc ON mc.category_id = c.id
         LEFT JOIN media m ON m.id = mc.media_id
-        LEFT JOIN folders f ON f.id = m.folder_id AND f.enabled = 1
+        LEFT JOIN folders f
+            ON f.id = m.folder_id
+           AND f.enabled = 1
+           AND f.id IN (SELECT value FROM json_each(?1))
         GROUP BY c.id, c.name
         HAVING COUNT(f.id) > 0
         ORDER BY c.name COLLATE NOCASE
         "#,
     )
+        .bind(accessible_json)
         .fetch_all(pool)
-        .await?;
+        .await
+        .context("get_category_counts : échec de la requête SQL")?;
 
     Ok(rows
         .into_iter()
@@ -1225,4 +1242,97 @@ pub async fn get_library_stats(pool: &SqlitePool) -> Result<LibraryStats> {
         total_tags,
         total_size,
     })
+}
+pub async fn merge_category(
+    pool: &sqlx::SqlitePool,
+    old_id: i64,
+    target_id: i64,
+) -> Result<(), sqlx::Error> {
+    if old_id == target_id {
+        return Err(sqlx::Error::Protocol(
+            "Impossible de fusionner une catégorie avec elle-même".into()
+        ));
+    }
+
+    let mut tx = pool.begin().await?;
+
+    // Vérifier que la catégorie cible existe
+    let target_exists: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM categories WHERE id = ?"
+    )
+        .bind(target_id)
+        .fetch_one(&mut *tx)
+        .await?;
+
+    if target_exists == 0 {
+        return Err(sqlx::Error::RowNotFound);
+    }
+
+    // Transférer les médias vers la catégorie cible
+    sqlx::query(
+        "UPDATE media_categories SET category_id = ? WHERE category_id = ?"
+    )
+        .bind(target_id)
+        .bind(old_id)
+        .execute(&mut *tx)
+        .await?;
+
+    // Supprimer l'ancienne catégorie
+    sqlx::query(
+        "DELETE FROM categories WHERE id = ?"
+    )
+        .bind(old_id)
+        .execute(&mut *tx)
+        .await?;
+
+    tx.commit().await?;
+
+    Ok(())
+}
+pub async fn merge_all_categories(
+    pool: &sqlx::SqlitePool,
+    proposals: &[(i64, i64)],
+) -> Result<(), sqlx::Error> {
+    let mut tx = pool.begin().await?;
+
+    for &(old_id, target_id) in proposals {
+        if old_id == target_id {
+            return Err(sqlx::Error::Protocol(
+                "Une catégorie ne peut pas être fusionnée avec elle-même".into()
+            ));
+        }
+
+        // Vérifier que la catégorie cible existe
+        let target_exists: i64 = sqlx::query_scalar(
+            "SELECT COUNT(*) FROM categories WHERE id = ?"
+        )
+            .bind(target_id)
+            .fetch_one(&mut *tx)
+            .await?;
+
+        if target_exists == 0 {
+            return Err(sqlx::Error::RowNotFound);
+        }
+
+        // Transférer les médias
+        sqlx::query(
+            "UPDATE media_categories SET category_id = ? WHERE category_id = ?"
+        )
+            .bind(target_id)
+            .bind(old_id)
+            .execute(&mut *tx)
+            .await?;
+
+        // Supprimer l'ancienne catégorie
+        sqlx::query(
+            "DELETE FROM categories WHERE id = ?"
+        )
+            .bind(old_id)
+            .execute(&mut *tx)
+            .await?;
+    }
+
+    tx.commit().await?;
+
+    Ok(())
 }

@@ -1,14 +1,14 @@
 use dioxus::prelude::*;
 /*use std::path::Path;*/
 
-use crate::app_state::{AppState, SELECTED_MEDIA, CHECKED_MEDIA};
+use crate::app_state::{AppState, CHECKED_MEDIA, SELECTED_MEDIA};
 use crate::database::sqlite;
-use crate::watcher::MEDIA;
-use crate::ui::components::meta_data_view::MetadataView;
-use crate::ui::components::ai_analyse_result::AiAnalyseResult;
-use crate::ui::components::preview_image::PreviewImage;
 use crate::models::media::MediaFile;
-use crate::ui::components::copy_to_folder::CopyToFolder;
+use crate::ui::components::panels::bottom::ai_analyse_result::AiAnalyseResult;
+use crate::ui::components::panels::bottom::copy_to_folder::CopyToFolder;
+use crate::ui::components::panels::bottom::meta_data_view::MetadataView;
+use crate::ui::components::panels::bottom::preview_image::PreviewImage;
+use crate::watcher::MEDIA;
 
 #[component]
 pub fn BottomPanel() -> Element {

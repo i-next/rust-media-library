@@ -87,7 +87,7 @@ pub const BOTTOM_PANEL_CSS: &str = r#"
         font-weight: 600;
     }
     .bottom-state-panel{
-        height: 25px;
+        height: 35px;
         background: var(--bg-panel);
         font-size: var(--font-normal);
     }
